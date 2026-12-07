@@ -15,8 +15,8 @@ android {
         applicationId 'com.vukos.trening'
         minSdk 28   // ImageDecoder (EXIF rotacija slika)
         targetSdk 34
-        versionCode 18
-        versionName '0.18'
+        versionCode 19
+        versionName '0.19'
     }
     // Release kljuc i lozinka su van repozitorijuma: ~/.gradle/gradle.properties
     // (TRENING_STORE_FILE, TRENING_STORE_PASSWORD). Bez njih se koristi debug kljuc.
@@ -36,6 +36,17 @@ android {
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
             signingConfig project.hasProperty('TRENING_STORE_FILE') ? signingConfigs.release : signingConfigs.debug
+            buildConfigField 'boolean', 'ALLOW_SCREENSHOTS', 'false'
+        }
+        // Isto kao release (isti paket i kljuc, instalira se preko release-a i cuva podatke),
+        // ali dozvoljava screenshot i na ekranima sa slikama tela. Za testiranje i prijavu gresaka.
+        screenshots {
+            initWith release
+            versionNameSuffix '-screenshots'
+            buildConfigField 'boolean', 'ALLOW_SCREENSHOTS', 'true'
+        }
+        debug {
+            buildConfigField 'boolean', 'ALLOW_SCREENSHOTS', 'true'
         }
     }
     compileOptions {

@@ -36,10 +36,12 @@ jobs:
             echo "::warning::Nema TRENING_KEYSTORE_B64 / TRENING_STORE_PASSWORD - APK ce biti potpisan debug kljucem"
           fi
 
-      - name: Release APK
+      # Dva APK-a pri svakom buildu: release (screenshot zabranjen na slikama tela)
+      # i screenshots (isti paket i kljuc, screenshot dozvoljen svuda).
+      - name: Release i Screenshots APK
         env:
           ORG_GRADLE_PROJECT_TRENING_STORE_PASSWORD: ${{ secrets.TRENING_STORE_PASSWORD }}
-        run: gradle assembleRelease --no-daemon
+        run: gradle assembleRelease assembleScreenshots --no-daemon
 
       - name: Obrisi kljuc
         if: always()
@@ -49,4 +51,10 @@ jobs:
         with:
           name: Trening-apk
           path: app/build/outputs/apk/release/*.apk
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Trening-screenshots-apk
+          path: app/build/outputs/apk/screenshots/*.apk
           retention-days: 30

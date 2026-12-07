@@ -36,6 +36,7 @@ fun PhotoContent(newUri: Uri?, existing: BodyPhoto?, scale: ContentScale, modifi
 /** Zabrani screenshot i pregled u "Recent apps" dok je ekran sa slikama otvoren. */
 @Composable
 fun SecureWindow() {
+    if (com.vukos.trening.BuildConfig.ALLOW_SCREENSHOTS) return
     val activity = LocalContext.current as? Activity ?: return
     DisposableEffect(Unit) {
         activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)

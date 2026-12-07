@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Pokrece build na GitHub-u, ceka da se zavrsi, skida APK i instalira ga na telefon (+ screenshot).
 # Usage: scripts/gh-build.sh [ip:port telefona]     (bez argumenta: prvi povezan adb uredjaj)
+# ARTIFACT=Trening-screenshots-apk scripts/gh-build.sh  -> verzija koja dozvoljava screenshot
 # Treba: gh (GitHub CLI) prijavljen sa `gh auth login`.
 set -euo pipefail
 REPO=vukosavkostic/trening-app
@@ -30,7 +31,7 @@ gh run watch "$run" -R "$REPO" --exit-status --interval 15
 
 # 3) APK
 rm -rf "$OUT"; mkdir -p "$OUT"
-gh run download "$run" -R "$REPO" -n Trening-apk -D "$OUT"
+gh run download "$run" -R "$REPO" -n "${ARTIFACT:-Trening-apk}" -D "$OUT"
 APK=$(ls "$OUT"/*.apk | head -1)
 echo "APK: $APK"
 

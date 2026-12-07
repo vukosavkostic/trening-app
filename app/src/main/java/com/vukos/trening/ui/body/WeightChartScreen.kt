@@ -99,16 +99,19 @@ fun WeightChartScreen(onBack: () -> Unit, onOpenDay: (LocalDate) -> Unit, onComp
                 ) else {
                     val first = shown.first()
                     val last = shown.last()
+                    // Broj kilaze uvek u jednom redu (meri se prvi); oznaka promene dobija ostatak sirine,
+                    // smanjuje font ako ne staje i vertikalno je na sredini broja.
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(fmt(last.weightKg!!), fontSize = 52.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-2.08).sp, lineHeight = 52.sp, color = Ds.ink)
-                            Text("kg", Modifier.padding(bottom = 6.dp), fontSize = 18.sp, fontWeight = FontWeight.Medium, color = Ds.sub)
-                        }
-                        Box(Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(Ds.aSoft).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                            Text(
-                                tr("${sgn(last.weightKg!! - first.weightKg!!)} kg od ${LocalDate.ofEpochDay(first.epochDay).srDate()}", "${sgn(last.weightKg!! - first.weightKg!!)} kg since ${LocalDate.ofEpochDay(first.epochDay).srDate()}"),
-                                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText, maxLines = 1,
-                            )
+                        Text(fmt(last.weightKg!!), fontSize = 52.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-2.08).sp, lineHeight = 52.sp,
+                            color = Ds.ink, maxLines = 1, softWrap = false)
+                        Text("kg", Modifier.align(Alignment.Bottom).padding(start = 6.dp, bottom = 6.dp), fontSize = 18.sp, fontWeight = FontWeight.Medium, color = Ds.sub, maxLines = 1, softWrap = false)
+                        Box(Modifier.weight(1f).padding(start = 12.dp), contentAlignment = Alignment.CenterEnd) {
+                            Box(Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(Ds.aSoft).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                                com.vukos.trening.ui.common.FitText(
+                                    tr("${sgn(last.weightKg!! - first.weightKg!!)} kg od ${LocalDate.ofEpochDay(first.epochDay).srDate()}", "${sgn(last.weightKg!! - first.weightKg!!)} kg since ${LocalDate.ofEpochDay(first.epochDay).srDate()}"),
+                                    androidx.compose.ui.text.TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), Ds.aText, minScale = 0.7f,
+                                )
+                            }
                         }
                     }
                     WeightTrendChart(

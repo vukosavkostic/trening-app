@@ -1,6 +1,12 @@
 package com.vukos.trening.ui.body
 
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.draw.clipToBounds
 
 import androidx.compose.ui.text.style.TextOverflow
 
@@ -118,6 +124,8 @@ fun BodyCompareScreen(onBack: () -> Unit, afterId: String? = null) {
     var pose by rememberSaveable { mutableStateOf(Pose.FRONT) }
     var sideBySide by rememberSaveable { mutableStateOf(false) }
     var split by remember { mutableFloatStateOf(0.5f) }
+    // Zum i pomeraj vezani za samu sliku (dan + poza), pa ih Zameni zadrzava.
+    val transforms = remember { androidx.compose.runtime.mutableStateMapOf<String, PhotoTransform>() }
     LaunchedEffect(days) {
         if (days.size >= 2 && before == null && after == null) {
             val opened = days.firstOrNull { it.id == afterId }
@@ -133,6 +141,11 @@ fun BodyCompareScreen(onBack: () -> Unit, afterId: String? = null) {
     val pAfter = eAfter?.let { e -> byEntry[e.id]?.firstOrNull { it.pose == pose.key } }
     val imgBefore = rememberDecrypted(pBefore)
     val imgAfter = rememberDecrypted(pAfter)
+    val keyBefore = eBefore?.let { "${it.epochDay}-${pose.key}" }
+    val keyAfter = eAfter?.let { "${it.epochDay}-${pose.key}" }
+    val tBefore = keyBefore?.let { transforms[it] } ?: PhotoTransform.Identity
+    val tAfter = keyAfter?.let { transforms[it] } ?: PhotoTransform.Identity
+    val adjust: (String?, PhotoTransform?) -> Unit = { k, t -> if (k != null) { if (t == null) transforms.remove(k) else transforms[k] = t } }
     val dB = eBefore?.let { LocalDate.ofEpochDay(it.epochDay).srDate() } ?: "—"
     val dA = eAfter?.let { LocalDate.ofEpochDay(it.epochDay).srDate() } ?: "—"
 
@@ -164,17 +177,21 @@ fun BodyCompareScreen(onBack: () -> Unit, afterId: String? = null) {
         Segments(Pose.entries.map { it.label }, Pose.entries.indexOf(pose)) { pose = Pose.entries[it] }
         Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(RoundedCornerShape(24.dp)).background(D.s2)) {
             if (!sideBySide) {
+                val curSplit by androidx.compose.runtime.rememberUpdatedState(split)
                 Box(
-                    Modifier.fillMaxSize()
-                        .pointerInput(Unit) { detectTapGestures { split = (it.x / size.width).coerceIn(0f, 1f) } }
-                        .pointerInput(Unit) { detectDragGestures { change, _ -> split = (change.position.x / size.width).coerceIn(0f, 1f) } },
+                    Modifier.fillMaxSize().photoGestures(
+                        handleAt = { curSplit },
+                        onHandle = { split = it },
+                        target = { x -> if (x < curSplit) keyBefore else keyAfter },
+                        current = { k -> transforms[k] ?: PhotoTransform.Identity },
+                        onChange = adjust,
+                        keys = arrayOf(keyBefore, keyAfter),
+                    ),
                 ) {
-                    if (imgBefore != null) Image(imgBefore, tr("Pre", "Before"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    if (imgAfter != null) Image(
-                        imgAfter, tr("Posle", "After"),
-                        Modifier.fillMaxSize().drawWithContent { clipRect(left = size.width * split) { this@drawWithContent.drawContent() } },
-                        contentScale = ContentScale.Crop,
-                    )
+                    if (imgBefore != null) Image(imgBefore, tr("Pre", "Before"), Modifier.fillMaxSize().transformed(tBefore), contentScale = ContentScale.Crop)
+                    if (imgAfter != null) Box(Modifier.fillMaxSize().drawWithContent { clipRect(left = size.width * split) { this@drawWithContent.drawContent() } }) {
+                        Image(imgAfter, tr("Posle", "After"), Modifier.fillMaxSize().transformed(tAfter), contentScale = ContentScale.Crop)
+                    }
                     // Granica sa okruglom ruckom.
                     Box(Modifier.fillMaxHeight().fillMaxWidth(split).align(Alignment.CenterStart)) {
                         Box(Modifier.fillMaxHeight().width(2.dp).offset(x = 1.dp).background(Color.White).align(Alignment.CenterEnd))
@@ -187,12 +204,14 @@ fun BodyCompareScreen(onBack: () -> Unit, afterId: String? = null) {
                     Tag(tr("Posle", "After"), dA, Modifier.align(Alignment.TopEnd).padding(12.dp))
                 }
             } else Row(Modifier.fillMaxSize().background(D.bg), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                Box(Modifier.weight(1f).fillMaxHeight().background(D.s2)) {
-                    if (imgBefore != null) Image(imgBefore, tr("Pre", "Before"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.weight(1f).fillMaxHeight().background(D.s2).clipToBounds()
+                    .photoGestures(null, {}, { keyBefore }, { k -> transforms[k] ?: PhotoTransform.Identity }, adjust, keyBefore)) {
+                    if (imgBefore != null) Image(imgBefore, tr("Pre", "Before"), Modifier.fillMaxSize().transformed(tBefore), contentScale = ContentScale.Crop)
                     Tag(null, dB, Modifier.align(Alignment.TopStart).padding(10.dp))
                 }
-                Box(Modifier.weight(1f).fillMaxHeight().background(D.s2)) {
-                    if (imgAfter != null) Image(imgAfter, tr("Posle", "After"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.weight(1f).fillMaxHeight().background(D.s2).clipToBounds()
+                    .photoGestures(null, {}, { keyAfter }, { k -> transforms[k] ?: PhotoTransform.Identity }, adjust, keyAfter)) {
+                    if (imgAfter != null) Image(imgAfter, tr("Posle", "After"), Modifier.fillMaxSize().transformed(tAfter), contentScale = ContentScale.Crop)
                     Tag(null, dA, Modifier.align(Alignment.TopEnd).padding(10.dp))
                 }
             }
@@ -201,6 +220,10 @@ fun BodyCompareScreen(onBack: () -> Unit, afterId: String? = null) {
                 Modifier.align(Alignment.Center).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(10.dp), color = Color.White, fontSize = 14.sp,
             )
         }
+        Text(
+            tr("Raširi prste za zum, prevuci za pomeranje. Dupli dodir vraća sliku.", "Pinch to zoom, drag to move. Double tap resets the photo."),
+            Modifier.fillMaxWidth().padding(top = 0.dp), fontSize = 12.sp, color = D.sub, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
         Segments(listOf(tr("Klizač", "Slider"), tr("Jedna pored druge", "Side by side")), if (sideBySide) 1 else 0, icons = listOf(Icons.Filled.UnfoldMore, Icons.Filled.ViewColumn)) {
             sideBySide = it == 1
         }
@@ -255,16 +278,19 @@ fun BodyCompareScreen(onBack: () -> Unit, afterId: String? = null) {
             val between = entries.count { !it.deleted && it.epochDay in (lo + 1) until hi }
             val wB = eBefore.weightKg
             val wA = eAfter.weightKg
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(D.s1).padding(horizontal = 20.dp, vertical = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Tri jednake kolone, sve centrirane, sa tankim razdelnicima; oznaka sme u dva reda.
+            Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(RoundedCornerShape(24.dp)).background(D.s1).padding(horizontal = 8.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 listOf(
-                    Triple(if (wB != null && wA != null) (wA - wB).signed() else "—", tr("promena kilaže", "weight change"), Alignment.Start),
-                    Triple(if (gap >= 14) tr("${gap / 7} ned.", "${(gap + 3) / 7} weeks") else tr("$gap dana", "$gap days"), tr("između slika", "between photos"), Alignment.CenterHorizontally),
-                    Triple("$between", tr("merenja između", "check-ins between"), Alignment.End),
-                ).forEach { (v, l, al) ->
-                    Column(Modifier.weight(1f), horizontalAlignment = al) {
-                        Text(v, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.44).sp, color = D.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(l, Modifier.padding(top = 2.dp), fontSize = 13.sp, color = D.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    (if (wB != null && wA != null) (wA - wB).signed() else "—") to tr("promena\nkilaže", "weight\nchange"),
+                    (if (gap >= 14) tr("${gap / 7} ned.", "${(gap + 3) / 7} wk") else tr("$gap dana", "$gap days")) to tr("između\nslika", "between\nphotos"),
+                    "$between" to tr("merenja\nizmeđu", "check-ins\nbetween"),
+                ).forEachIndexed { i, (v, l) ->
+                    if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(D.sub.copy(alpha = 0.2f)))
+                    Column(Modifier.weight(1f).padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        com.vukos.trening.ui.common.FitText(v, androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp), D.ink)
+                        Text(l, Modifier.padding(top = 4.dp), fontSize = 12.sp, lineHeight = 15.sp, color = D.sub, maxLines = 2,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
             }
@@ -303,4 +329,67 @@ private fun rememberDecrypted(photo: BodyPhoto?): ImageBitmap? {
         value = photo?.let { p -> withContext(Dispatchers.IO) { SecurePhotoStore.load(p.localPath)?.asImageBitmap() } }
     }
     return img
+}
+
+/** Zum (0.5x-5x) i pomeraj jedne slike. */
+private data class PhotoTransform(val scale: Float, val x: Float, val y: Float) {
+    companion object { val Identity = PhotoTransform(1f, 0f, 0f) }
+}
+
+private fun Modifier.transformed(t: PhotoTransform): Modifier =
+    if (t == PhotoTransform.Identity) this else graphicsLayer { scaleX = t.scale; scaleY = t.scale; translationX = t.x; translationY = t.y }
+
+/**
+ * Pokreti nad slikom: povlacenje blizu granice klizaca ([handleAt], deo sirine) pomera granicu;
+ * inace jedan prst pomera, dva prsta zumiraju sliku koju vrati [target] (po x kao deo sirine).
+ * Dupli dodir vraca sliku na pocetno.
+ */
+private fun Modifier.photoGestures(
+    handleAt: (() -> Float)?,
+    onHandle: (Float) -> Unit,
+    target: (Float) -> String?,
+    current: (String) -> PhotoTransform,
+    onChange: (String?, PhotoTransform?) -> Unit,
+    vararg keys: Any?,
+): Modifier = pointerInput(*keys) {
+    var lastTapAt = 0L
+    var lastTapKey: String? = null
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val w = size.width.toFloat()
+        val onHandleZone = handleAt != null && kotlin.math.abs(down.position.x - handleAt() * w) < 28.dp.toPx()
+        val key = target(down.position.x / w)
+        val slop = viewConfiguration.touchSlop
+        var moved = false
+        var total = androidx.compose.ui.geometry.Offset.Zero
+        while (true) {
+            val ev = awaitPointerEvent()
+            if (ev.changes.none { it.pressed }) break
+            if (onHandleZone) {
+                val c = ev.changes.first()
+                onHandle((c.position.x / w).coerceIn(0f, 1f)); c.consume(); moved = true
+                continue
+            }
+            val zoom = ev.calculateZoom()
+            val pan = ev.calculatePan()
+            total += pan
+            if (!moved && (zoom != 1f || total.getDistance() > slop)) moved = true
+            // Slika je vlasnik pokreta (skrol ekrana radi van slike).
+            ev.changes.forEach { it.consume() }
+            if (key != null && (zoom != 1f || pan != androidx.compose.ui.geometry.Offset.Zero)) {
+                val t = current(key)
+                val s = (t.scale * zoom).coerceIn(0.5f, 5f)
+                val z = s / t.scale
+                // Tacka ispod centra prstiju ostaje na mestu (relativno na centar slike).
+                val c = ev.calculateCentroid(useCurrent = true) - androidx.compose.ui.geometry.Offset(w / 2f, size.height / 2f)
+                val nx = c.x - z * (c.x - t.x) + pan.x
+                val ny = c.y - z * (c.y - t.y) + pan.y
+                onChange(key, PhotoTransform(s, nx, ny))
+            }
+        }
+        if (!moved && !onHandleZone) {
+            val now = System.currentTimeMillis()
+            if (key != null && key == lastTapKey && now - lastTapAt < 300) { onChange(key, null); lastTapAt = 0L } else { lastTapAt = now; lastTapKey = key }
+        }
+    }
 }
