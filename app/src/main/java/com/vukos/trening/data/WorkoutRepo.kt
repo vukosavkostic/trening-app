@@ -99,6 +99,18 @@ object WorkoutMath {
         return PlanUpdate(items, added, removed, setChanges, reordered)
     }
 
+    /**
+     * Pomera set [id] na mesto [to] (0 = prvi) u okviru njegove vezbe i prenumerise setove (1, 2, 3...).
+     * Vraca samo setove kojima se promenio redni broj.
+     */
+    fun moveSet(group: List<WorkoutSet>, id: String, to: Int): List<WorkoutSet> {
+        val order = group.sortedBy { it.setIndex }.toMutableList()
+        val from = order.indexOfFirst { it.id == id }
+        if (from < 0) return emptyList()
+        order.add(to.coerceIn(0, order.size - 1), order.removeAt(from))
+        return order.mapIndexedNotNull { i, s -> s.takeIf { it.setIndex != i + 1 }?.copy(setIndex = i + 1) }
+    }
+
     fun fmtKg(kg: Double?): String =
         if (kg == null) "" else String.format(Locale.US, "%.2f", kg).trimEnd('0').trimEnd('.')
 
@@ -173,6 +185,14 @@ object WorkoutRepo {
             dao.upsertSet(set.copy(deleted = true, dirty = true, updatedAt = now))
             dao.upsertSets(rest)
         }
+    }
+
+    /** Premesta set na novo mesto u okviru vezbe (0 = prvi). */
+    suspend fun moveSet(set: WorkoutSet, to: Int) {
+        val now = System.currentTimeMillis()
+        val group = dao.getSets(set.workoutId).filter { it.exercisePosition == set.exercisePosition }
+        val changed = WorkoutMath.moveSet(group, set.id, to).map { it.copy(updatedAt = now, dirty = true) }
+        if (changed.isNotEmpty()) dao.upsertSets(changed)
     }
 
     suspend fun removeExercise(workoutId: String, position: Int) {

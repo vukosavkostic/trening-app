@@ -72,6 +72,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -319,6 +326,7 @@ fun ActiveWorkoutScreen(
                             onDelete = { s -> scope.launch { WorkoutRepo.deleteSet(s) } },
                             onChecked = { RestTimer.start() },
                             onAddSet = { scope.launch { WorkoutRepo.addSet(workoutId, curSets.first().exerciseId, curPos) } },
+                            onMove = { s, to -> scope.launch { WorkoutRepo.moveSet(s, to) } },
                         )
                     }
                     item {
@@ -500,18 +508,41 @@ private val ColKg = 70.dp
 private val ColReps = 56.dp
 private val ColCheck = 44.dp
 
+private val RowStride = 54.dp
+
 @Composable
 private fun SetTable(
     sets: List<WorkoutSet>, previous: List<WorkoutSet>, target: RoutineExercise?, track: String,
     onUpdate: (WorkoutSet) -> Unit, onDelete: (WorkoutSet) -> Unit, onChecked: () -> Unit, onAddSet: () -> Unit,
+    onMove: (WorkoutSet, Int) -> Unit,
 ) {
     val withKg = track == com.vukos.trening.data.TrackType.WEIGHT
-    // Oznaka seta: W za zagrevanje, inace redni broj medju radnim setovima.
-    val labels = remember(sets) {
-        var n = 0
-        sets.associate { s -> s.id to (SetType.short(s.setType)?.takeIf { s.setType == SetType.WARMUP } ?: "${++n}") }
+    // Redosled posle prevlacenja dok baza ne vrati novi (bez skoka nazad).
+    var order by remember { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(sets) {
+        val ids = sets.map { it.id }
+        if (order == ids || order?.toSet() != ids.toSet()) order = null
     }
-    val firstOpen = sets.firstOrNull { !it.done }?.id
+    val shown = order?.let { o -> sets.sortedBy { o.indexOf(it.id) } } ?: sets
+    // Oznaka seta: W za zagrevanje, inace redni broj medju radnim setovima.
+    val labels = remember(shown) {
+        var n = 0
+        shown.associate { s -> s.id to (SetType.short(s.setType)?.takeIf { s.setType == SetType.WARMUP } ?: "${++n}") }
+    }
+    val firstOpen = shown.firstOrNull { !it.done }?.id
+    val n = shown.size
+    var dragIdx by remember { mutableIntStateOf(-1) }
+    var dragDy by remember { mutableFloatStateOf(0f) }
+    val stridePx = with(androidx.compose.ui.platform.LocalDensity.current) { RowStride.toPx() }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val dropAt = if (dragIdx >= 0) (dragIdx + Math.round(dragDy / stridePx)).coerceIn(0, n - 1) else -1
+    fun move(from: Int, to: Int) {
+        if (from == to || from !in shown.indices || to !in shown.indices) return
+        val ids = shown.map { it.id }.toMutableList()
+        ids.add(to, ids.removeAt(from))
+        order = ids
+        onMove(shown[from], to)
+    }
     Column {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp)) {
             listOfNotNull(
@@ -521,9 +552,39 @@ private fun SetTable(
                 "" to Modifier.width(ColCheck),
             ).forEach { (t, m) -> Text(t, m, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.24.sp, color = Ds.faint) }
         }
-        sets.forEach { s ->
+        shown.forEachIndexed { i, s ->
             androidx.compose.runtime.key(s.id) {
-                SetRow(s, labels[s.id] ?: "${s.setIndex}", s.id == firstOpen, previous, target, sets, track, onUpdate, onDelete, onChecked)
+                val me = i == dragIdx
+                val shift = when {
+                    dragIdx < 0 || me -> 0.dp
+                    dragIdx < i && i <= dropAt -> -RowStride
+                    dragIdx > i && i >= dropAt -> RowStride
+                    else -> 0.dp
+                }
+                val animShift by androidx.compose.animation.core.animateDpAsState(shift, tween(200), label = "setShift")
+                val rowMod = Modifier.zIndex(if (me) 2f else 1f)
+                    .offset(y = if (me) 0.dp else animShift)
+                    .graphicsLayer { if (me) { translationY = dragDy; scaleX = 1.02f; scaleY = 1.02f } }
+                    .then(if (me) Modifier.shadow(14.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Ds.s2) else Modifier)
+                // Drzi broj seta (ili "Prethodno") i prevuci gore/dole.
+                val handle = Modifier.pointerInput(s.id, i, n) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); dragIdx = i; dragDy = 0f },
+                        onDrag = { c, amount -> c.consume(); dragDy += amount.y },
+                        onDragEnd = {
+                            val to = (dragIdx + Math.round(dragDy / stridePx)).coerceIn(0, n - 1)
+                            if (dragIdx >= 0) move(dragIdx, to)
+                            dragIdx = -1; dragDy = 0f
+                        },
+                        onDragCancel = { dragIdx = -1; dragDy = 0f },
+                    )
+                }
+                SetRow(
+                    s, labels[s.id] ?: "${s.setIndex}", s.id == firstOpen, previous, target, shown, track, onUpdate, onDelete, onChecked,
+                    modifier = rowMod, handle = handle,
+                    onMoveUp = if (i > 0) ({ move(i, i - 1) }) else null,
+                    onMoveDown = if (i < n - 1) ({ move(i, i + 1) }) else null,
+                )
             }
         }
         Text(tr("+ Dodaj set", "+ Add set"), Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onAddSet).padding(12.dp),
@@ -543,6 +604,10 @@ private fun SetRow(
     onUpdate: (WorkoutSet) -> Unit,
     onDelete: (WorkoutSet) -> Unit,
     onChecked: () -> Unit,
+    modifier: Modifier = Modifier,
+    handle: Modifier = Modifier,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
 ) {
     val withKg = track == com.vukos.trening.data.TrackType.WEIGHT
     val unit = if (track == com.vukos.trening.data.TrackType.TIME) " s" else ""
@@ -556,10 +621,11 @@ private fun SetRow(
     val ink = if (set.done) Ds.sub else Ds.ink
 
     Row(
-        Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(16.dp)).background(if (current) Ds.s1 else Color.Transparent)
+        modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(16.dp)).background(if (current) Ds.s1 else Color.Transparent)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+      Row(Modifier.weight(1f).fillMaxHeight().then(handle), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(ColSet)) {
             val typeColor = when (set.setType) {
                 SetType.WARMUP -> WarmupInk; SetType.DROP -> Color(0xFF5B9CFF); SetType.FAILURE -> Ds.danger
@@ -582,6 +648,11 @@ private fun SetRow(
                     )
                 }
                 HorizontalDivider()
+                onMoveUp?.let { up -> DropdownMenuItem(text = { Text(tr("Pomeri gore", "Move up")) },
+                    leadingIcon = { Icon(Icons.Filled.KeyboardArrowUp, null) }, onClick = { typeMenu = false; up() }) }
+                onMoveDown?.let { down -> DropdownMenuItem(text = { Text(tr("Pomeri dole", "Move down")) },
+                    leadingIcon = { Icon(Icons.Filled.KeyboardArrowDown, null) }, onClick = { typeMenu = false; down() }) }
+                if (onMoveUp != null || onMoveDown != null) HorizontalDivider()
                 DropdownMenuItem(text = { Text(tr("Obriši set", "Delete set"), color = MaterialTheme.colorScheme.error) },
                     onClick = { typeMenu = false; onDelete(set) })
             }
@@ -590,6 +661,7 @@ private fun SetRow(
             prev?.let { if (withKg) "${WorkoutMath.fmtKg(it.weightKg)} × ${it.reps ?: "-"}" else "${it.reps ?: "-"}$unit" } ?: "—",
             Modifier.weight(1f), fontSize = 15.sp, color = Ds.faint, maxLines = 1,
         )
+      }
         if (withKg) NumField(kg, WorkoutMath.fmtKg(hintKg), true, ink, Modifier.width(ColKg), next = true) {
             kg = it; onUpdate(set.copy(weightKg = WorkoutMath.parseKg(it), reps = WorkoutMath.parseReps(reps)))
         }
