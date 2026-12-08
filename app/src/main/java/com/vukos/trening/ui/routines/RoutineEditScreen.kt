@@ -261,15 +261,18 @@ fun RoutineEditScreen(
                                 Icon(if (isOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp), tint = D.faint)
                             }
                             if (isOpen) {
-                                Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(D.bg).padding(10.dp)) {
-                                        Text(tr("Setovi", "Sets"), fontSize = 12.sp, color = D.sub)
-                                        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Step("−") { if (d.sets > 1) vm.items[i] = d.copy(sets = d.sets - 1) }
-                                            Text("${d.sets}", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = D.ink, textAlign = TextAlign.Center)
-                                            Step("+") { if (d.sets < 20) vm.items[i] = d.copy(sets = d.sets + 1) }
-                                        }
-                                    }
+                                // Setovi u svom redu (stepper ima mesta), ispod ponavljanja i kilaza.
+                                Row(
+                                    Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(D.bg)
+                                        .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(tr("Setovi", "Sets"), Modifier.weight(1f), fontSize = 15.sp, color = D.sub)
+                                    Step("−") { if (d.sets > 1) vm.items[i] = d.copy(sets = d.sets - 1) }
+                                    Text("${d.sets}", Modifier.width(52.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = D.ink, textAlign = TextAlign.Center)
+                                    Step("+") { if (d.sets < 20) vm.items[i] = d.copy(sets = d.sets + 1) }
+                                }
+                                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     NumTile(tr("Ponav.", "Reps"), d.repsMin, Modifier.weight(1f)) { vm.items[i] = d.copy(repsMin = it) }
                                     NumTile(tr("do", "to"), d.repsMax, Modifier.weight(1f)) { vm.items[i] = d.copy(repsMax = it) }
                                     NumTile("kg", d.kg, Modifier.weight(1f), decimal = true) { vm.items[i] = d.copy(kg = it) }
@@ -317,8 +320,8 @@ private fun summary(d: DraftItem): String {
 @Composable
 private fun Step(text: String, onClick: () -> Unit) {
     val D = com.vukos.trening.ui.theme.Ds
-    Box(Modifier.size(22.dp).clip(CircleShape).background(D.s3).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(text, fontSize = 14.sp, color = D.ink)
+    Box(Modifier.size(36.dp).clip(CircleShape).background(D.s3).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(text, fontSize = 18.sp, color = D.ink)
     }
 }
 
