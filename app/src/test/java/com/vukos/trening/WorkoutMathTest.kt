@@ -22,6 +22,17 @@ class WorkoutMathTest {
         assertEquals(4, WorkoutMath.doneCount(sets))
     }
 
+    @Test fun moveSetRenumbersWithinExercise() {
+        val g = listOf(s(1, 50.0, 12), s(2, 50.0, 12), s(3, 50.0, 11), s(4, 30.0, 12))
+        // zagrevanje sa kraja na pocetak
+        val moved = WorkoutMath.moveSet(g, g[3].id, 0)
+        assertEquals(listOf(g[3].id to 1, g[0].id to 2, g[1].id to 3, g[2].id to 4), moved.map { it.id to it.setIndex })
+        // prvi na kraj (indeks van opsega = poslednje mesto)
+        val m = WorkoutMath.moveSet(g, g[0].id, 9).associate { it.id to it.setIndex }
+        assertEquals(listOf(4, 1, 2, 3), g.map { m[it.id] ?: it.setIndex })
+        assertEquals(emptyList<WorkoutSet>(), WorkoutMath.moveSet(g, g[1].id, 1))
+    }
+
     @Test fun hintPrefersSameSetFromLastTime() {
         val prev = listOf(s(1, 60.0, 10), s(2, 62.5, 8))
         assertEquals(62.5 to 8, WorkoutMath.hint(2, prev, null))
