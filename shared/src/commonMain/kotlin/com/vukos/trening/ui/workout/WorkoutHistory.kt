@@ -109,7 +109,7 @@ fun WorkoutCard(w: Workout, sets: List<WorkoutSet>, exerciseNames: Map<String, S
             Chip("${WorkoutMath.fmtKg(WorkoutMath.volume(sets))} kg")
             Chip(tr("${sets.size} setova", "${sets.size} sets"))
         }
-        val groups = sets.groupBy { it.exercisePosition }.toSortedMap().values
+        val groups = sets.groupBy { it.exercisePosition }.entries.sortedBy { it.key }.associate { it.toPair() }.values
         if (groups.isNotEmpty()) Spacer(Modifier.height(12.dp))
         groups.forEach { g ->
             val best = g.maxWithOrNull(compareBy<WorkoutSet>({ it.weightKg ?: 0.0 }, { it.reps ?: 0 }))
@@ -183,7 +183,7 @@ fun WorkoutDetailScreen(workoutId: String, onBack: () -> Unit, onOpenExercise: (
                     }
                 }
             }
-            items(sets.groupBy { it.exercisePosition }.toSortedMap().values.toList()) { g ->
+            items(sets.groupBy { it.exercisePosition }.entries.sortedBy { it.key }.associate { it.toPair() }.values.toList()) { g ->
                 val ex = byId[g.first().exerciseId]
                 AppCard(padding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { ex?.let { onOpenExercise(it.id) } }) {

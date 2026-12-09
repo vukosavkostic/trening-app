@@ -226,7 +226,7 @@ fun ActiveWorkoutScreen(
     var updatePlan by remember { mutableStateOf(false) }
     var noteFor by remember { mutableStateOf<Exercise?>(null) }
 
-    val groups = sets.groupBy { it.exercisePosition }.toSortedMap()
+    val groups = sets.groupBy { it.exercisePosition }.entries.sortedBy { it.key }.associate { it.toPair() }
     val positions = groups.keys.toList()
     var exIdx by rememberSaveable { mutableIntStateOf(0) }
     // Posle dodavanja vezbi prikazi prvu novu.

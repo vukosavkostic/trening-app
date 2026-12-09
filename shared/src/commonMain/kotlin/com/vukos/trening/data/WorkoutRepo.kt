@@ -73,7 +73,7 @@ object WorkoutMath {
      * Vraca novu listu stavki plana (sa kilazama iz treninga) ili null ako nema razlike.
      */
     fun planUpdate(routineId: String, current: List<RoutineExercise>, sets: List<WorkoutSet>): PlanUpdate? {
-        val groups = sets.filter(::isLogged).groupBy { it.exercisePosition }.toSortedMap().values.toList()
+        val groups = sets.filter(::isLogged).groupBy { it.exercisePosition }.entries.sortedBy { it.key }.associate { it.toPair() }.values.toList()
         if (groups.isEmpty()) return null
         val pool = current.sortedBy { it.position }.toMutableList()
         val items = groups.mapIndexed { i, g ->
