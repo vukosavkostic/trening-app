@@ -19,8 +19,28 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.14.3' }
-      - name: Android debug build + unit testovi
+      # Isti kljuc kao "Build APK": APK sa grane se instalira preko postojece aplikacije i cuva podatke.
+      - name: Kljuc za potpisivanje
+        env:
+          KEYSTORE_B64: ${{ secrets.TRENING_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "ORG_GRADLE_PROJECT_TRENING_STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          fi
+      - name: Android build + unit testovi
+        env:
+          ORG_GRADLE_PROJECT_TRENING_STORE_PASSWORD: ${{ secrets.TRENING_STORE_PASSWORD }}
         run: gradle :app:assembleDebug :app:assembleRelease testDebugUnitTest --no-daemon --continue
+      - name: Obrisi kljuc
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+      # Release APK sa ove grane, za proveru na telefonu pre spajanja u main.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Trening-android-branch
+          path: app/build/outputs/apk/release/*.apk
+          retention-days: 14
 
   ios:
     # Intel macOS: arm64 macOS runneri su cesto zauzeti (posao ne dobije masinu).
@@ -32,11 +52,9 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.14.3' }
-      - name: Kotlin za iOS (simulator)
-        run: |
-          gradle :shared:commonizeNativeDistribution --no-daemon || true
-          ls ~/.konan ~/.konan/kotlin-native-prebuilt* 2>&1 | head -20 || true
-          gradle :shared:linkDebugFrameworkIosX64 --no-daemon --stacktrace
+      # Kotlin/Native mora biti spreman pre Room generatora (KSP), inace ne vidi standardnu biblioteku.
+      - name: Kotlin/Native priprema
+        run: gradle :shared:commonizeNativeDistribution --no-daemon
       - name: Xcode projekat
         run: brew install xcodegen && cd iosApp && xcodegen
       # Aplikacija za simulator (bez potpisa).

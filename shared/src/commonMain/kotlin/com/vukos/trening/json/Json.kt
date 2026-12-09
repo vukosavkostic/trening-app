@@ -109,7 +109,9 @@ class JSONObject() {
     fun toString(@Suppress("UNUSED_PARAMETER") indent: Int): String = toString()
 
     companion object {
-        /** Kao org.json JSONObject.NULL. */
+        /** Kao org.json JSONObject.NULL. (Skriveno od Swift-a: NULL je C makro u iOS zaglavlju.) */
+        @OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+        @kotlin.native.HiddenFromObjC
         val NULL: Any = object { override fun toString() = "null"; override fun equals(other: Any?) = other == null || other === this; override fun hashCode() = 0 }
     }
 }

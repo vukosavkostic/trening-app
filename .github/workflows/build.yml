@@ -58,3 +58,44 @@ jobs:
           name: Trening-screenshots-apk
           path: app/build/outputs/apk/screenshots/*.apk
           retention-days: 30
+
+  ios:
+    # Intel macOS: arm64 macOS runneri su cesto zauzeti (posao ne dobije masinu).
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.14.3' }
+      # Kotlin/Native mora biti spreman pre Room generatora (KSP), inace ne vidi standardnu biblioteku.
+      - name: Kotlin/Native priprema
+        run: gradle :shared:commonizeNativeDistribution --no-daemon
+      - name: Xcode projekat
+        run: brew install xcodegen && cd iosApp && xcodegen
+      # Aplikacija za simulator (bez potpisa).
+      - name: iOS app (simulator)
+        run: |
+          cd iosApp
+          xcodebuild -project Trening.xcodeproj -scheme Trening -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build
+      # Nepotpisan .ipa za telefon (potpisuje se pri instalaciji, npr. AltStore / Sideloadly).
+      - name: iOS app (uredjaj, nepotpisan .ipa)
+        run: |
+          cd iosApp
+          xcodebuild -project Trening.xcodeproj -scheme Trening -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          mkdir -p out/Payload
+          cp -R build/Build/Products/Release-iphoneos/Trening.app out/Payload/
+          (cd out && zip -qr Trening-unsigned.ipa Payload)
+          (cd build/Build/Products/Debug-iphonesimulator && zip -qr ../../../../out/Trening-simulator.zip Trening.app)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Trening-ios
+          path: |
+            iosApp/out/Trening-unsigned.ipa
+            iosApp/out/Trening-simulator.zip
+          retention-days: 30
