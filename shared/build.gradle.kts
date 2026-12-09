@@ -40,10 +40,14 @@ kotlin {
         }
         androidMain.dependencies {
             implementation("io.ktor:ktor-client-okhttp:3.1.3")
+            implementation("androidx.sqlite:sqlite-framework:2.5.2")
             implementation("androidx.activity:activity-compose:1.10.1")
             implementation("androidx.core:core-ktx:1.16.0")
             implementation("androidx.work:work-runtime-ktx:2.10.1")
             implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+        }
+        androidUnitTest.dependencies {
+            implementation("junit:junit:4.13.2")
         }
         iosMain.dependencies {
             implementation("io.ktor:ktor-client-darwin:3.1.3")
@@ -60,6 +64,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+
+// Lokalni test sa pravim Notionom: NOTION_TOKEN_FILE se prosledjuje samo ako je postavljen.
+tasks.withType<Test>().configureEach { System.getenv("NOTION_TOKEN_FILE")?.let { environment("NOTION_TOKEN_FILE", it) } }
 
 room { schemaDirectory("$projectDir/schemas") }
 
