@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.vukos.trening.data.BodyEntry
 import com.vukos.trening.data.CheckInSchedule
 import com.vukos.trening.ui.theme.Danger
@@ -119,11 +120,19 @@ fun CheckInBanner(due: CheckInSchedule.Due?, topInset: Boolean = true, onClick: 
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (due.overdue) tr("Propušteno merenje", "Missed check-in") else tr("Danas je merenje", "Check-in today"),
+                    if (due.overdue) when {
+                        // Naslov kaze sta je propusteno (kilaza i/ili slike).
+                        due.weightMissing && due.photosMissing -> tr("Propušteno merenje kilaže i slika", "Missed weight & photo check-in")
+                        due.photosMissing -> tr("Propuštene slike", "Missed photo check-in")
+                        else -> tr("Propušteno merenje kilaže", "Missed weight check-in")
+                    } else tr("Danas je merenje", "Check-in today"),
                     color = Color.White, style = MaterialTheme.typography.titleSmall,
                 )
-                Text(
-                    (if (due.overdue) tr("Zakazano za ${due.checkInDay.srDate()}. ", "Due ${due.checkInDay.srDate()}. ") else "") + tr("Unesi ${due.whatMissing()}.", "Log ${due.whatMissing()}."),
+                if (due.overdue) Text(
+                    tr("Rok: ${due.checkInDay.srDate()}", "Due ${due.checkInDay.srDate()}"),
+                    color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, lineHeight = 14.sp,
+                ) else Text(
+                    tr("Unesi ${due.whatMissing()}.", "Log ${due.whatMissing()}."),
                     color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall,
                 )
             }
