@@ -195,6 +195,23 @@ object WorkoutRepo {
         if (changed.isNotEmpty()) dao.upsertSets(changed)
     }
 
+    /**
+     * Menja vezbu na mestu [position] drugom: isti broj setova i iste vrste (W, drop...),
+     * ali prazni (kilaze i ponavljanja stare vezbe ne vaze za novu).
+     */
+    suspend fun replaceExercise(workoutId: String, position: Int, exerciseId: String) {
+        val now = System.currentTimeMillis()
+        val old = dao.getSets(workoutId).filter { it.exercisePosition == position }.sortedBy { it.setIndex }
+        if (old.isEmpty() || old.all { it.exerciseId == exerciseId }) return
+        val fresh = old.mapIndexed { i, s ->
+            WorkoutSet(workoutId = workoutId, exerciseId = exerciseId, exercisePosition = position, setIndex = i + 1, setType = s.setType)
+        }
+        db.withTransaction {
+            dao.upsertSets(old.map { it.copy(deleted = true, dirty = true, updatedAt = now) })
+            dao.upsertSets(fresh)
+        }
+    }
+
     suspend fun removeExercise(workoutId: String, position: Int) {
         val now = System.currentTimeMillis()
         dao.upsertSets(dao.getSets(workoutId).filter { it.exercisePosition == position }

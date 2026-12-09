@@ -140,6 +140,7 @@ fun ActiveWorkoutScreen(
     workoutId: String,
     savedState: SavedStateHandle?,
     onPickExercises: () -> Unit,
+    onReplaceExercise: () -> Unit,
     onOpenExercise: (String) -> Unit,
     onFinished: (String) -> Unit,
     onClose: () -> Unit,
@@ -168,8 +169,16 @@ fun ActiveWorkoutScreen(
     }
     // Vezbe izabrane u pickeru.
     val picked = savedState?.getStateFlow<ArrayList<String>?>("picked", null)?.collectAsStateWithLifecycle()
+    // Mesto vezbe koja se menja ("Zameni vežbu"), ili -1 kad se vezbe dodaju.
+    var replacing by rememberSaveable { mutableIntStateOf(-1) }
     LaunchedEffect(picked?.value) {
-        picked?.value?.let { WorkoutRepo.addExercises(workoutId, it); savedState["picked"] = null }
+        picked?.value?.let { ids ->
+            savedState["picked"] = null
+            val pos = replacing
+            replacing = -1
+            if (pos >= 0) ids.firstOrNull()?.let { WorkoutRepo.replaceExercise(workoutId, pos, it) }
+            else WorkoutRepo.addExercises(workoutId, ids)
+        }
     }
     // Trening je zavrsen ili odbacen negde drugde.
     LaunchedEffect(workout) { if (workout?.deleted == true) { RestTimer.skip(); onClose() } }
@@ -317,6 +326,7 @@ fun ActiveWorkoutScreen(
                             onOpen = { curEx?.let { onOpenExercise(it.id) } },
                             onNote = { noteFor = curEx },
                             onRemove = { scope.launch { WorkoutRepo.removeExercise(workoutId, curPos) } },
+                            onReplace = { replacing = curPos; onReplaceExercise() },
                         )
                     }
                     item(key = "sets-$curPos") {
@@ -338,7 +348,7 @@ fun ActiveWorkoutScreen(
                 }
                 item {
                     Box(
-                        Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(Ds.s1).clickable(onClick = onPickExercises),
+                        Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(Ds.s1).clickable { replacing = -1; onPickExercises() },
                         contentAlignment = Alignment.Center,
                     ) { Text(tr("+ Dodaj vežbu", "+ Add exercise"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText) }
                 }
@@ -441,7 +451,7 @@ private fun NavButton(text: String, back: Boolean, enabled: Boolean, modifier: M
 @Composable
 private fun ExerciseHeader(
     exercise: Exercise?, idx: Int, count: Int, planName: String, previous: List<WorkoutSet>, target: RoutineExercise?,
-    onOpen: () -> Unit, onNote: () -> Unit, onRemove: () -> Unit,
+    onOpen: () -> Unit, onNote: () -> Unit, onRemove: () -> Unit, onReplace: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     val progression = WorkoutMath.progression(previous, target)
@@ -466,6 +476,7 @@ private fun ExerciseHeader(
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text(if (exercise?.notes.isNullOrBlank()) tr("Dodaj belešku", "Add note") else tr("Izmeni belešku", "Edit note")) },
                             onClick = { menu = false; onNote() })
+                        DropdownMenuItem(text = { Text(tr("Zameni vežbu", "Replace exercise")) }, onClick = { menu = false; onReplace() })
                         DropdownMenuItem(text = { Text(tr("Statistika vežbe", "Exercise stats")) }, onClick = { menu = false; onOpen() })
                         DropdownMenuItem(text = { Text(tr("Ukloni vežbu", "Remove exercise"), color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onRemove() })
                     }

@@ -186,6 +186,7 @@ private fun AppRoot(openRequest: String?, onOpenHandled: () -> Unit) {
                     workoutId = e.arguments!!.getString("id")!!,
                     savedState = e.savedStateHandle,
                     onPickExercises = { nav.navigate("picker") },
+                    onReplaceExercise = { nav.navigate("picker?single=true") },
                     onOpenExercise = { nav.navigate("exercise/$it") },
                     // "Sačuvaj u dnevnik": Dnevnik sa danasnjim danom (novi trening je na vrhu).
                     onFinished = {
@@ -308,7 +309,10 @@ private fun AppRoot(openRequest: String?, onOpenHandled: () -> Unit) {
                 )
             }
             // Picker: vraca izabrane ID-jeve prethodnom ekranu preko savedStateHandle["picked"].
-            composable("picker") { e ->
+            composable(
+                "picker?single={single}",
+                arguments = listOf(androidx.navigation.navArgument("single") { defaultValue = false; type = androidx.navigation.NavType.BoolType }),
+            ) { e ->
                 val created by e.savedStateHandle.getStateFlow<String?>("created", null).collectAsStateWithLifecycle()
                 com.vukos.trening.ui.exercises.ChooseExercisesScreen(
                     created = created,
@@ -321,6 +325,7 @@ private fun AppRoot(openRequest: String?, onOpenHandled: () -> Unit) {
                         nav.popBackStack()
                     },
                     onBack = { nav.popBackStack() },
+                    single = e.arguments?.getBoolean("single") == true,
                 )
             }
         }
