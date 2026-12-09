@@ -159,8 +159,17 @@ private fun CurrentWeightCard(s: BodyStats, entries: List<com.vukos.trening.data
         Row(Modifier.fillMaxWidth().height(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Trenutna kilaža", "Current weight"), Modifier.weight(1f), fontSize = 14.sp, lineHeight = 20.sp, color = D.sub)
             Row(Modifier.offset(x = 3.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpenChart), verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("Sva merenja", "All check-ins"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = D.aText)
-                Icon(Icons.Filled.ChevronRight, null, Modifier.size(15.dp), tint = D.aText)
+                // Ista visina reda kao tekst levo; tekst centriran u svojoj liniji da bude u ravni sa strelicom.
+                Text(
+                    tr("Sva merenja", "All check-ins"), fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = D.aText,
+                    style = androidx.compose.ui.text.TextStyle(
+                        lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                            androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                            androidx.compose.ui.text.style.LineHeightStyle.Trim.None,
+                        ),
+                    ),
+                )
+                Icon(Icons.Filled.ChevronRight, null, Modifier.padding(start = 2.dp).size(16.dp), tint = D.aText)
             }
         }
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {

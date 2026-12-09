@@ -128,25 +128,32 @@ fun WeightTrendChart(
             }
         }
         // Oznake x: prva uz levu ivicu, poslednja uz desnu, ostale centrirane ispod tacke.
+        // Oznaka koja bi se preklopila sa vec postavljenom se preskace (npr. dve bliske tacke).
         BoxWithConstraints(Modifier.padding(top = 10.dp, end = 46.dp).fillMaxWidth().height(16.dp)) {
             val w = with(density) { maxWidth.toPx() }
             val padX = with(density) { WeightChartModel.PAD_X.dp.toPx() }
-            m.xLabels.forEach { i ->
-                val cx = if (m.n == 1) w / 2 else padX + i.toFloat() / (m.n - 1) * (w - 2 * padX)
-                Text(
-                    xLabel(i),
-                    Modifier.layout { me, c ->
-                        val p = me.measure(c.copy(minWidth = 0, minHeight = 0))
-                        val left = when {
-                            m.n == 1 -> cx - p.width / 2f
-                            i == 0 -> 0f
-                            i == m.n - 1 -> w - p.width
-                            else -> cx - p.width / 2f
-                        }
-                        layout(0, 0) { p.place(left.roundToInt(), 0) }
-                    },
-                    fontSize = 12.sp, color = faint, maxLines = 1, softWrap = false,
-                )
+            val gap = with(density) { 8.dp.toPx() }
+            androidx.compose.ui.layout.Layout(content = {
+                m.xLabels.forEach { i -> Text(xLabel(i), fontSize = 12.sp, color = faint, maxLines = 1, softWrap = false) }
+            }) { measurables, c ->
+                val ps = measurables.map { it.measure(c.copy(minWidth = 0, minHeight = 0)) }
+                val lefts = m.xLabels.mapIndexed { k, i ->
+                    val cx = if (m.n == 1) w / 2 else padX + i.toFloat() / (m.n - 1) * (w - 2 * padX)
+                    when {
+                        m.n == 1 -> cx - ps[k].width / 2f
+                        i == 0 -> 0f
+                        i == m.n - 1 -> w - ps[k].width
+                        else -> cx - ps[k].width / 2f
+                    }.coerceIn(0f, maxOf(0f, w - ps[k].width))
+                }
+                // Prva i poslednja imaju prednost, srednje se dodaju ako ima mesta.
+                val order = ps.indices.sortedBy { k -> if (k == 0 || k == ps.lastIndex) 0 else 1 }
+                val shown = mutableListOf<Int>()
+                for (k in order) {
+                    val l = lefts[k]; val r = l + ps[k].width
+                    if (shown.none { o -> l < lefts[o] + ps[o].width + gap && lefts[o] < r + gap }) shown += k
+                }
+                layout(c.maxWidth, c.maxHeight) { shown.forEach { k -> ps[k].place(lefts[k].roundToInt(), 0) } }
             }
         }
     }
