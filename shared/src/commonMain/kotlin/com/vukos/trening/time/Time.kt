@@ -259,6 +259,7 @@ class LocalDateTime(private val date: LocalDate, private val time: LocalTime) : 
     fun isBefore(o: LocalDateTime) = this < o
     fun isAfter(o: LocalDateTime) = this > o
     fun atZone(zone: ZoneId) = ZonedDateTime(this, zone)
+    fun toInstant(zone: ZoneId): Instant = atZone(zone).toInstant()
 
     override fun compareTo(other: LocalDateTime): Int = compareValuesBy(this, other, { it.date }, { it.time })
     override fun equals(other: Any?) = other is LocalDateTime && other.date == date && other.time == time

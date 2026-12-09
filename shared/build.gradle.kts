@@ -13,7 +13,7 @@ plugins {
 // Zajednicki kod (Android + iOS): podaci, Notion, ceo UI.
 kotlin {
     androidTarget { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
-    listOf(iosArm64(), iosSimulatorArm64()).forEach {
+    listOf(iosArm64(), iosSimulatorArm64(), iosX64()).forEach {
         it.binaries.framework { baseName = "Shared"; isStatic = true }
     }
     compilerOptions { freeCompilerArgs.add("-Xexpect-actual-classes") }
@@ -59,6 +59,7 @@ android {
     namespace = "com.vukos.trening.shared"
     compileSdk = 35
     defaultConfig { minSdk = 28 }
+    lint { checkReleaseBuilds = false; abortOnError = false }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -71,7 +72,7 @@ tasks.withType<Test>().configureEach { System.getenv("NOTION_TOKEN_FILE")?.let {
 room { schemaDirectory("$projectDir/schemas") }
 
 dependencies {
-    listOf("kspAndroid", "kspIosArm64", "kspIosSimulatorArm64").forEach { add(it, "androidx.room:room-compiler:2.7.2") }
+    listOf("kspAndroid", "kspIosArm64", "kspIosSimulatorArm64", "kspIosX64").forEach { add(it, "androidx.room:room-compiler:2.7.2") }
 }
 
 compose.resources {

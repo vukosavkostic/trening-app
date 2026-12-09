@@ -52,6 +52,8 @@ android {
     }
     kotlinOptions { jvmTarget = '17' }
     buildFeatures { compose true; buildConfig true }
+    // Lint (AGP 8.7) puca na Kotlin 2.1 analizi; build ne sme da padne zbog toga.
+    lint { checkReleaseBuilds false; abortOnError false }
 }
 
 dependencies {

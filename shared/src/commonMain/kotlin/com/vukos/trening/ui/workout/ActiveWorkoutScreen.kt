@@ -593,8 +593,6 @@ private fun SetTable(
                 SetRow(
                     s, labels[s.id] ?: "${s.setIndex}", s.id == firstOpen, previous, target, shown, track, onUpdate, onDelete, onChecked,
                     modifier = rowMod, handle = handle,
-                    onMoveUp = if (i > 0) ({ move(i, i - 1) }) else null,
-                    onMoveDown = if (i < n - 1) ({ move(i, i + 1) }) else null,
                 )
             }
         }
@@ -617,8 +615,6 @@ private fun SetRow(
     onChecked: () -> Unit,
     modifier: Modifier = Modifier,
     handle: Modifier = Modifier,
-    onMoveUp: (() -> Unit)? = null,
-    onMoveDown: (() -> Unit)? = null,
 ) {
     val withKg = track == com.vukos.trening.data.TrackType.WEIGHT
     val unit = if (track == com.vukos.trening.data.TrackType.TIME) " s" else ""
@@ -659,11 +655,6 @@ private fun SetRow(
                     )
                 }
                 HorizontalDivider()
-                onMoveUp?.let { up -> DropdownMenuItem(text = { Text(tr("Pomeri gore", "Move up")) },
-                    leadingIcon = { Icon(Icons.Filled.KeyboardArrowUp, null) }, onClick = { typeMenu = false; up() }) }
-                onMoveDown?.let { down -> DropdownMenuItem(text = { Text(tr("Pomeri dole", "Move down")) },
-                    leadingIcon = { Icon(Icons.Filled.KeyboardArrowDown, null) }, onClick = { typeMenu = false; down() }) }
-                if (onMoveUp != null || onMoveDown != null) HorizontalDivider()
                 DropdownMenuItem(text = { Text(tr("Obriši set", "Delete set"), color = MaterialTheme.colorScheme.error) },
                     onClick = { typeMenu = false; onDelete(set) })
             }

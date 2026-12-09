@@ -23,7 +23,8 @@ jobs:
         run: gradle :app:assembleDebug :app:assembleRelease testDebugUnitTest --no-daemon --continue
 
   ios:
-    runs-on: macos-latest
+    # Intel macOS: arm64 macOS runneri su cesto zauzeti (posao ne dobije masinu).
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -39,7 +40,7 @@ jobs:
           cd iosApp
           xcodebuild -project Trening.xcodeproj -scheme Trening -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build
+            -derivedDataPath build ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build
       # Nepotpisan .ipa za telefon (potpisuje se pri instalaciji, npr. AltStore / Sideloadly).
       - name: iOS app (uredjaj, nepotpisan .ipa)
         run: |
