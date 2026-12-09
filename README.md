@@ -1,44 +1,31 @@
-# Trening (lična Android aplikacija)
+# Trening
 
-Logovanje treninga po uzoru na Hevy: planovi po danima, baza vežbi sa slikama, kilaže, grafovi napretka, kalendar treninga, ishrana, kilaža tela i slike tela. Podaci se čuvaju lokalno (Room) i sinhronizuju sa Notionom.
+![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
+![Android](https://img.shields.io/badge/Android-34A853?style=for-the-badge&logo=android&logoColor=white)
+![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)
+![Room](https://img.shields.io/badge/Room-3DDC84?style=for-the-badge&logo=sqlite&logoColor=white)
+![Notion](https://img.shields.io/badge/Notion-000000?style=for-the-badge&logo=notion&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)
 
-## Build
+Trening is an Android app for logging strength training. You can plan workouts, log every set as you train, and follow your progress over time. All data is stored on the phone, and it can optionally be synced to your own Notion workspace.
 
-```bash
-./install.sh            # build + instalacija na povezan telefon (USB ili adb wireless)
-```
-Toolchain: `~/opt/jdk` (17), `~/opt/android-sdk` (platform 34), `~/opt/gradle-8.7`.
-Testovi: `gradle testDebugUnitTest`. Test sa pravim Notionom (samo čitanje) radi samo uz `NOTION_TOKEN_FILE=~/opt/keys/notion-trening.token`, inače se preskače.
+## Features
 
-## Notion (stranica „Trening")
+- **Workout plans**: build plans from a library of 800+ exercises with images, and set target sets, reps and weight
+- **Live workout logging**: weight, reps and set types (warm-up, drop, failure), with your previous results and suggested weights
+- **Flexible workouts**: reorder sets, replace or add exercises mid-workout, and update the plan from what you actually did
+- **Rest timer**: rest countdown between sets with a vibration when the rest is over
+- **Progress tracking**: charts for weight, estimated 1RM and volume per exercise
+- **Training journal**: calendar of workouts, nutrition log and weekly insights
+- **Body tracking**: body weight trend and encrypted progress photos that stay on the device
+- **Reminders**: check-in and supplement reminders
+- **Notion sync**: optional backup of plans, workouts and measurements to Notion
+- **Two languages**: Serbian and English
 
-Baze: Exercises, Routines, Workouts (Kalendar prikaz), Sets, Body, Food.
-ID-jevi baza nisu u repozitorijumu (lokalni fajl `notion.local.md`, u aplikaciji se unose u podešavanjima).
+## Goal
 
-Svaka baza ima `AppId` (ID reda u aplikaciji) za uparivanje.
-**Notion treninzi:** red u Routines bez `AppId` je plan napisan u Notionu. Aplikacija ga prikazuje sa dugmetom „Dodaj", a posle uvoza upisuje `AppId` i plan postaje „Dodato ✓". Format vežbi (polje Plan ili telo stranice), jedna po redu: `Dumbbell Bench Press 3x8-12 [20kg]`.
+A free training app, available for everyone.
 
-## Faze
+## Future ideas
 
-| # | Faza | Status |
-|---|---|---|
-| 0 | Notion baze + Kalendar prikaz | ✅ |
-| 1 | Kostur, Room (ceo model), 876 vežbi, pretraga + filteri, detalji, nova vežba | ✅ |
-| 2 | Telo: kilaža jednom sedmično (termin nedelja), slike svake druge sedmice (od 15.11.2026), crveno ako se propusti, notifikacije, 3 šifrovane slike (spreda/bok/leđa) | ✅ |
-| 3 | Planovi po danima + Notion treninzi (uvoz) + Notion token u podešavanjima | ✅ |
-| 4 | Logovanje treninga (Prethodno / kg / reps / ✓), trening u toku, istorija | ✅ |
-| 5 | Dnevnik: kalendar treninga + ishrana po danima + uvidi | ✅ |
-| 6 | Statistika: grafovi po vežbi (težina, 1RM, volumen) + grafikon kilaže | ✅ |
-| 7 | Sinhronizacija sa Notionom: automatsko slanje (WorkManager), vraćanje iz Notiona; slike tela se ne šalju | ✅ |
-
-Pravila za podsetnike su u `data/CheckInSchedule.kt`: merenje jednom sedmično, termin je nedelja (kilaža), a svake druge sedmice i slike (15.11, 29.11, ...). U nedelju je to običan podsetnik, a ako se propusti, od ponedeljka je crveno dok se ne unese.
-
-## Privatnost slika tela
-
-Slike (spreda, bok, leđa) se čuvaju samo u internom skladištu aplikacije (`files/body_photos`), šifrovane AES-256-GCM ključem iz Android Keystore-a. Ne idu u galeriju, Android backup (`allowBackup=false`) ni Notion (tamo je samo oznaka „Photos taken"). Ekran merenja ima FLAG_SECURE (bez screenshota i pregleda u nedavnim aplikacijama). Posledica: ako se aplikacija deinstalira ili se telefon izgubi, slike se ne mogu vratiti.
-
-## Sinhronizacija
-
-- Svaka izmena (plan, završen trening, setovi, merenje, obrok, sopstvena vežba) se označi kao neposlata; aplikacija je sama šalje u Notion kad ima interneta (posle ~20 s), plus provera na 6 h.
-- Trening u toku se ne šalje dok se ne završi. Obrisano u aplikaciji = arhivirano u Notionu.
-- Smer je aplikacija → Notion. Izmene napravljene direktno u Notionu se ne vraćaju u aplikaciju, osim planova (Notion treninzi) i „Vrati podatke iz Notiona" (dodaje samo ono čega nema na telefonu).
+- Integration with fitness bands
