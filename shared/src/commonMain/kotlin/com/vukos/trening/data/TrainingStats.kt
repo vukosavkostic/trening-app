@@ -65,7 +65,7 @@ object TrainingStats {
      */
     fun streak(dates: List<LocalDate>, goal: Int, today: LocalDate): Int {
         if (goal <= 0) return 0
-        val byWeek = dates.groupingBy { weekStart(it) }.eachCount()
+        val byWeek = dates.distinct().groupingBy { weekStart(it) }.eachCount()   // dani sa treningom
         var week = weekStart(today)
         var n = 0
         if ((byWeek[week] ?: 0) >= goal) n++

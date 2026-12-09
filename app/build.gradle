@@ -60,4 +60,6 @@ dependencies {
     implementation project(':shared')
     implementation 'androidx.activity:activity-compose:1.10.1'
     implementation 'androidx.compose.runtime:runtime:1.8.2'
+    // Unapred kompajliran kod za Compose biblioteke (brze od prvog pokretanja, manje seckanja).
+    implementation 'androidx.profileinstaller:profileinstaller:1.4.1'
 }

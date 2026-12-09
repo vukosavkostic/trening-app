@@ -321,7 +321,7 @@ private fun JournalWorkoutCard(w: Workout, sets: List<WorkoutSet>, names: Map<St
                     com.vukos.trening.ui.common.Kicker(tr("Trening", "Workout"), Ds.aText)
                     Text("%02d:%02d".format(time.hour, time.minute), fontSize = 13.sp, color = Ds.sub)
                 }
-                Text(w.name, Modifier.padding(top = 4.dp), fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.52).sp,
+                Text(w.name, Modifier.padding(top = 4.dp), fontSize = 19.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, lineHeight = 24.sp,
                     color = Ds.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     com.vukos.trening.ui.common.IconText(Icons.Filled.Schedule, WorkoutMath.duration(w.startedAt, w.finishedAt), Ds.sub)

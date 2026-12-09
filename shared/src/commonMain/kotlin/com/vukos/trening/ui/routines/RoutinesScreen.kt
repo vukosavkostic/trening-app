@@ -121,7 +121,8 @@ fun RoutinesScreen(
     val today = LocalDate.now()
     val week = today.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)
     val dates = remember(workouts) { workouts.map { JournalStats.dateOf(it) } }
-    val thisWeek = dates.count { TrainingStats.weekStart(it) == TrainingStats.weekStart(today) }
+    // Cilj se broji po danima: vise treninga istog dana je jedan trening dan.
+    val thisWeek = dates.distinct().count { TrainingStats.weekStart(it) == TrainingStats.weekStart(today) }
     val streak = remember(dates, goal) { TrainingStats.streak(dates, goal, today) }
 
     fun saveOrder(ordered: List<Routine>) {

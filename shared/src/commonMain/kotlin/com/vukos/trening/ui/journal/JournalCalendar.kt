@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -144,7 +145,8 @@ fun JournalCalendar(
             }
         }
         Box(Modifier.fillMaxWidth().height(RowH + RowH * (rows - 1) * p).clipToBounds()) {
-            Column(Modifier.graphicsLayer { translationY = -row * rowPx * (1f - p) }) {
+            // Ceo mesec se meri u punoj visini (ne sabija se u vidljivi deo), a pomeranjem se prikazuje izabrana nedelja.
+            Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).graphicsLayer { translationY = -row * rowPx * (1f - p) }) {
                 for (r in 0 until rows) Row(Modifier.fillMaxWidth()) {
                     for (c in 0 until 7) {
                         val dayNum = r * 7 + c - offset + 1
