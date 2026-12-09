@@ -44,7 +44,7 @@ data class Exercise(
     val deleted: Boolean = false,
 ) {
     val imageUrls: List<String>
-        get() = customImage?.let { listOf(it) }
+        get() = customImage?.let { listOf(com.vukos.trening.platform.LocalFiles.resolve(it)) }
             ?: imagePaths.split(',').filter { it.isNotBlank() }.map { IMAGE_BASE + it }
 
     val thumbnailUrl: String? get() = imageUrls.firstOrNull()

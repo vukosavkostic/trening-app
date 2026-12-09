@@ -87,7 +87,7 @@ object NotionRoutines {
             db.routines().upsert(routine)
             db.routines().upsertExercises(items)
         }
-        client(settings).updatePage(nr.pageId, org.json.JSONObject().put("AppId", NotionClient.richText(routine.id)))
+        client(settings).updatePage(nr.pageId, com.vukos.trening.json.JSONObject().put("AppId", NotionClient.richText(routine.id)))
         return ImportResult(routine.id, matched, created)
     }
 }

@@ -20,7 +20,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.14.3' }
       - name: Android debug build + unit testovi
-        run: gradle :app:assembleDebug testDebugUnitTest --no-daemon --continue
+        run: gradle :app:assembleDebug :app:assembleRelease testDebugUnitTest --no-daemon --continue
 
   ios:
     runs-on: macos-latest
@@ -31,5 +31,30 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.14.3' }
-      - name: iOS framework (simulator)
-        run: gradle :shared:linkDebugFrameworkIosSimulatorArm64 --no-daemon
+      - name: Xcode projekat
+        run: brew install xcodegen && cd iosApp && xcodegen
+      # Aplikacija za simulator (bez potpisa).
+      - name: iOS app (simulator)
+        run: |
+          cd iosApp
+          xcodebuild -project Trening.xcodeproj -scheme Trening -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build
+      # Nepotpisan .ipa za telefon (potpisuje se pri instalaciji, npr. AltStore / Sideloadly).
+      - name: iOS app (uredjaj, nepotpisan .ipa)
+        run: |
+          cd iosApp
+          xcodebuild -project Trening.xcodeproj -scheme Trening -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          mkdir -p out/Payload
+          cp -R build/Build/Products/Release-iphoneos/Trening.app out/Payload/
+          (cd out && zip -qr Trening-unsigned.ipa Payload)
+          (cd build/Build/Products/Debug-iphonesimulator && zip -qr ../../../../out/Trening-simulator.zip Trening.app)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Trening-ios
+          path: |
+            iosApp/out/Trening-unsigned.ipa
+            iosApp/out/Trening-simulator.zip
+          retention-days: 30

@@ -30,7 +30,7 @@ android {
         release {
             minifyEnabled true
             shrinkResources true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig project.hasProperty('TRENING_STORE_FILE') ? signingConfigs.release : signingConfigs.debug
             buildConfigField 'boolean', 'ALLOW_SCREENSHOTS', 'false'
         }
@@ -38,6 +38,7 @@ android {
         // ali dozvoljava screenshot i na ekranima sa slikama tela. Za testiranje i prijavu gresaka.
         screenshots {
             initWith release
+            matchingFallbacks = ['release']
             versionNameSuffix '-screenshots'
             buildConfigField 'boolean', 'ALLOW_SCREENSHOTS', 'true'
         }

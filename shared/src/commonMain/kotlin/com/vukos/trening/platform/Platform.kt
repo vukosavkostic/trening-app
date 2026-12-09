@@ -18,6 +18,15 @@ object AppInfo {
 
 internal expect val platformIsIos: Boolean
 
+/**
+ * Lokalne slike sacuvane kao file:// putanje. Na iOS-u se putanja do skladista aplikacije menja
+ * posle azuriranja, pa platforma moze da je preusmeri na trenutni folder.
+ */
+object LocalFiles {
+    var resolver: (String) -> String = { it }
+    fun resolve(url: String): String = resolver(url)
+}
+
 /** Jednostavna podesavanja (SharedPreferences na Androidu, NSUserDefaults na iOS-u). */
 expect class Prefs(name: String) {
     fun getString(key: String, default: String?): String?

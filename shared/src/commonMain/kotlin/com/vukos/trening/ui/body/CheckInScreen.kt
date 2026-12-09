@@ -68,7 +68,6 @@ import com.vukos.trening.data.BodyPhoto
 import com.vukos.trening.data.BodyRepo
 import com.vukos.trening.data.CheckInSchedule
 import com.vukos.trening.data.Pose
-import com.vukos.trening.data.SecurePhotoStore
 import com.vukos.trening.platform.Notifications
 import com.vukos.trening.platform.PickedImage
 import com.vukos.trening.platform.rememberImagePicker
