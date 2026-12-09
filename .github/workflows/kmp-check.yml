@@ -33,7 +33,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.14.3' }
       - name: Kotlin za iOS (simulator)
-        run: gradle :shared:linkDebugFrameworkIosX64 --no-daemon --stacktrace
+        run: |
+          gradle :shared:commonizeNativeDistribution --no-daemon || true
+          ls ~/.konan ~/.konan/kotlin-native-prebuilt* 2>&1 | head -20 || true
+          gradle :shared:linkDebugFrameworkIosX64 --no-daemon --stacktrace
       - name: Xcode projekat
         run: brew install xcodegen && cd iosApp && xcodegen
       # Aplikacija za simulator (bez potpisa).
