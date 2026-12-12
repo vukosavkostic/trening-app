@@ -28,4 +28,4 @@ A free training app, available for everyone.
 
 ## Future ideas
 
-- Integration with fitness bands
+Integration with fitness bands
