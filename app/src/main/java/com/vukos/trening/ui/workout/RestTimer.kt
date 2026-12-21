@@ -25,16 +25,38 @@ object RestTimer {
 
     fun active(now: Long = System.currentTimeMillis()) = endsAt != 0L && endsAt > now
 
+    /** Kraj odmora se javlja zvukom, vibracijom i notifikacijom i kad je telefon zakljucan. */
+    private fun setEnd(at: Long) {
+        endsAt = at
+        com.vukos.trening.reminders.RestAlarm.schedule(TreningApp.instance, at)
+    }
+
     fun start(sec: Int = defaultSec) {
         totalSec = sec
-        endsAt = System.currentTimeMillis() + sec * 1000L
+        setEnd(System.currentTimeMillis() + sec * 1000L)
+    }
+
+    private var lastSetId: String? = null
+    private var lastExerciseId: String? = null
+    private var lastDoneAt = 0L
+
+    /**
+     * Set je stikliran. Vraca id prethodnog seta iste vezbe i njegovu stvarnu pauzu (s),
+     * ako se moze izmeriti iz razmaka izmedju dva stiklirana seta.
+     */
+    fun markDone(setId: String, exerciseId: String, now: Long = System.currentTimeMillis()): Pair<String, Int>? {
+        val prev = lastSetId
+        val rest = if (prev != null && prev != setId && lastExerciseId == exerciseId)
+            com.vukos.trening.data.Coach.restFromGap((now - lastDoneAt) / 1000)?.let { prev to it } else null
+        lastSetId = setId; lastExerciseId = exerciseId; lastDoneAt = now
+        return rest
     }
 
     fun add(sec: Int) {
         val now = System.currentTimeMillis()
         if (!active(now)) { start(sec); return }
         val rem = remainingSec(now) + sec
-        endsAt = now + rem * 1000L
+        setEnd(now + rem * 1000L)
         totalSec = maxOf(totalSec, rem)
     }
 
@@ -42,10 +64,13 @@ object RestTimer {
         val now = System.currentTimeMillis()
         if (!active(now)) return
         val rem = (remainingSec(now) - sec).coerceAtLeast(1)
-        endsAt = now + rem * 1000L
+        setEnd(now + rem * 1000L)
     }
 
-    fun skip() { endsAt = 0L }
+    fun skip() { setEnd(0L) }
+
+    /** Odmor je istekao sam od sebe: alarm se ne otkazuje, on javlja kraj. */
+    fun expire() { endsAt = 0L }
 
     /** Nova podrazumevana vrednost; ako tece odmor sa starom vrednoscu, prilagodi ga. */
     fun setDefault(sec: Int) {
@@ -55,7 +80,7 @@ object RestTimer {
         if (active(now) && totalSec == old) {
             val rem = minOf(remainingSec(now), sec)
             totalSec = sec
-            endsAt = now + rem * 1000L
+            setEnd(now + rem * 1000L)
         }
     }
 

@@ -10,7 +10,6 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.automirrored.outlined.Assignment
 
-import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -188,15 +187,12 @@ fun ActiveWorkoutScreen(
     LaunchedEffect(Unit) {
         while (true) { now = System.currentTimeMillis(); delay(1000 - now % 1000) }
     }
-    // Kraj odmora: vibracija, pa traka prelazi na "Sledeće".
+    // Kraj odmora: zvuk i vibraciju daje notifikacija (RestAlarm), traka prelazi na "Sledeće".
     LaunchedEffect(RestTimer.endsAt) {
         val end = RestTimer.endsAt
         if (end == 0L) return@LaunchedEffect
         delay((end - System.currentTimeMillis()).coerceAtLeast(0))
-        if (RestTimer.endsAt == end) {
-            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            RestTimer.skip(); restOpen = false
-        }
+        if (RestTimer.endsAt == end) { RestTimer.expire(); restOpen = false }
     }
 
     // Razlika u odnosu na plan (za "Ažuriraj plan" na pregledu).
@@ -248,7 +244,7 @@ fun ActiveWorkoutScreen(
         if (summary) {
             SummaryContent(
                 name = planName, elapsedSec = elapsedSec, sets = sets, byId = byId, workoutId = workoutId,
-                startedAt = workout?.startedAt ?: now, planUpdate = planUpdate, updatePlan = updatePlan,
+                startedAt = workout?.startedAt ?: now, planUpdate = planUpdate, updatePlan = updatePlan, targets = targets,
                 onTogglePlan = { updatePlan = !updatePlan }, onClose = { summary = false },
                 onSave = {
                     val upd = planUpdate.takeIf { updatePlan }
@@ -317,7 +313,13 @@ fun ActiveWorkoutScreen(
                             curSets, curPrev, curTarget, curEx?.trackType ?: com.vukos.trening.data.TrackType.WEIGHT,
                             onUpdate = { s -> scope.launch { WorkoutRepo.updateSet(s) } },
                             onDelete = { s -> scope.launch { WorkoutRepo.deleteSet(s) } },
-                            onChecked = { RestTimer.start() },
+                            onChecked = { done ->
+                                RestTimer.start()
+                                // Stvarna pauza posle prethodnog seta iste vezbe.
+                                RestTimer.markDone(done.id, done.exerciseId)?.let { (prevId, sec) ->
+                                    sets.firstOrNull { it.id == prevId }?.let { p -> scope.launch { WorkoutRepo.updateSet(p.copy(restSec = sec)) } }
+                                }
+                            },
                             onAddSet = { scope.launch { WorkoutRepo.addSet(workoutId, curSets.first().exerciseId, curPos) } },
                         )
                     }
@@ -503,7 +505,7 @@ private val ColCheck = 44.dp
 @Composable
 private fun SetTable(
     sets: List<WorkoutSet>, previous: List<WorkoutSet>, target: RoutineExercise?, track: String,
-    onUpdate: (WorkoutSet) -> Unit, onDelete: (WorkoutSet) -> Unit, onChecked: () -> Unit, onAddSet: () -> Unit,
+    onUpdate: (WorkoutSet) -> Unit, onDelete: (WorkoutSet) -> Unit, onChecked: (WorkoutSet) -> Unit, onAddSet: () -> Unit,
 ) {
     val withKg = track == com.vukos.trening.data.TrackType.WEIGHT
     // Oznaka seta: W za zagrevanje, inace redni broj medju radnim setovima.
@@ -542,7 +544,7 @@ private fun SetRow(
     track: String,
     onUpdate: (WorkoutSet) -> Unit,
     onDelete: (WorkoutSet) -> Unit,
-    onChecked: () -> Unit,
+    onChecked: (WorkoutSet) -> Unit,
 ) {
     val withKg = track == com.vukos.trening.data.TrackType.WEIGHT
     val unit = if (track == com.vukos.trening.data.TrackType.TIME) " s" else ""
@@ -611,7 +613,7 @@ private fun SetRow(
                             if (r != null) {
                                 kg = WorkoutMath.fmtKg(k); reps = r.toString()
                                 onUpdate(set.copy(weightKg = k, reps = r, done = true))
-                                onChecked()
+                                onChecked(set)
                             }
                         }
                     },
@@ -786,7 +788,8 @@ fun RestDefaultSheet(onPick: (Int) -> Unit) {
 @Composable
 private fun SummaryContent(
     name: String, elapsedSec: Long, sets: List<WorkoutSet>, byId: Map<String, Exercise>, workoutId: String, startedAt: Long,
-    planUpdate: PlanUpdate?, updatePlan: Boolean, onTogglePlan: () -> Unit, onClose: () -> Unit, onSave: () -> Unit, onDiscard: () -> Unit,
+    planUpdate: PlanUpdate?, updatePlan: Boolean, targets: Map<String, RoutineExercise>,
+    onTogglePlan: () -> Unit, onClose: () -> Unit, onSave: () -> Unit, onDiscard: () -> Unit,
 ) {
     val db = TreningApp.instance.db
     val allWorkouts by remember { db.workouts().observeFinished() }.collectAsStateWithLifecycle(emptyList())
@@ -801,6 +804,12 @@ private fun SummaryContent(
         ExerciseStats.newRecords(workoutId, allWorkouts.filter { it.id != workoutId } + me, allSets.filter { it.workoutId != workoutId } + logged.map { it.copy(done = true) })
             .firstOrNull { it.kind == ExerciseMetric.HEAVIEST.label }
     }
+    // Coach: saveti za vezbe iz ovog treninga (tezina, pauza, plato).
+    val nextTips = remember(allWorkouts, allSets, sets, byId) {
+        val me = com.vukos.trening.data.Workout(id = workoutId, name = name, startedAt = startedAt, finishedAt = System.currentTimeMillis())
+        com.vukos.trening.data.Coach.nextTime(me, sets, byId, targets.toMap(), allWorkouts, allSets)
+    }
+    var tipInfo by remember { mutableStateOf<com.vukos.trening.data.CoachTip?>(null) }
     val goal = remember { TreningApp.instance.settings.weeklyGoal }
     val today = LocalDate.now()
     val weekDone = allWorkouts.count { TrainingStats.weekStart(JournalStats.dateOf(it)) == TrainingStats.weekStart(today) && it.id != workoutId } + 1
@@ -882,6 +891,20 @@ private fun SummaryContent(
                 }
             }
         }
+        if (nextTips.isNotEmpty()) run {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Ds.s1).padding(start = 18.dp, end = 6.dp, top = 14.dp, bottom = 10.dp)) {
+                Text(tr("Za sledeći put", "For next time"), fontSize = 13.sp, color = Ds.sub)
+                nextTips.forEach { t ->
+                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(t.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(t.text, fontSize = 13.sp, lineHeight = 18.sp, color = Ds.sub)
+                        }
+                        com.vukos.trening.ui.coach.InfoButton { tipInfo = t }
+                    }
+                }
+            }
+        }
         if (done > 0 && planUpdate != null) run {
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Ds.s1).clickable(onClick = onTogglePlan).padding(horizontal = 18.dp, vertical = 16.dp),
@@ -911,6 +934,7 @@ private fun SummaryContent(
         }
     }
 }
+    tipInfo?.let { com.vukos.trening.ui.coach.TipInfoSheet(it) { tipInfo = null } }
 }
 
 /** Prekidac u stilu dizajna (51×31). */

@@ -98,6 +98,7 @@ fun RoutinesScreen(
     onStart: (String?) -> Unit,
     onOpenStats: () -> Unit,
     onNotionGuide: () -> Unit = onNotion,
+    onOpenCoach: () -> Unit = {},
 ) {
     val db = TreningApp.instance.db
     var newPlanSheet by remember { mutableStateOf(false) }
@@ -121,6 +122,7 @@ fun RoutinesScreen(
     val dates = remember(workouts) { workouts.map { JournalStats.dateOf(it) } }
     val thisWeek = dates.count { TrainingStats.weekStart(it) == TrainingStats.weekStart(today) }
     val streak = remember(dates, goal) { TrainingStats.streak(dates, goal, today) }
+    val coachTips = com.vukos.trening.ui.coach.rememberWeeklyTips()
 
     fun saveOrder(ordered: List<Routine>) {
         val now = System.currentTimeMillis()
@@ -172,6 +174,7 @@ fun RoutinesScreen(
                     }
                 }
             }
+            item { com.vukos.trening.ui.coach.CoachCard(coachTips.size, onOpenCoach) }
             item {
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ds.s1).clickable { onStart(null) }

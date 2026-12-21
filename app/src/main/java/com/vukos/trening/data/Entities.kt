@@ -116,6 +116,8 @@ data class WorkoutSet(
     val done: Boolean = false,
     /** normal / warmup / drop / failure (vidi [SetType]). */
     @ColumnInfo(defaultValue = "normal") val setType: String = SetType.NORMAL,
+    /** Stvarna pauza posle ovog seta (s), do sledeceg seta iste vezbe; null = nije izmerena. */
+    val restSec: Int? = null,
     val notionPageId: String? = null,
     val updatedAt: Long = System.currentTimeMillis(),
     val dirty: Boolean = true,

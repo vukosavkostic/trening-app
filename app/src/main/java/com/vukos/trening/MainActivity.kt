@@ -214,6 +214,7 @@ private fun AppRoot(openRequest: String?, onOpenHandled: () -> Unit) {
                     onStart = { startWorkout(it) },
                     onOpenStats = { nav.navigate("stats") },
                     onNotionGuide = { nav.navigate("notion_help") },
+                    onOpenCoach = { nav.navigate("coach") },
                 )
             }
             composable("routine/{id}") { e ->
@@ -257,6 +258,7 @@ private fun AppRoot(openRequest: String?, onOpenHandled: () -> Unit) {
                     onCompare = { nav.navigate("body_compare") },
                 )
             }
+            composable("coach") { com.vukos.trening.ui.coach.CoachScreen(onBack = { nav.popBackStack() }) }
             composable("stats") { com.vukos.trening.ui.stats.StatsScreen(onBack = { nav.popBackStack() }) }
             composable("body_compare?after={after}", arguments = listOf(androidx.navigation.navArgument("after") { defaultValue = "" })) { e ->
                 com.vukos.trening.ui.body.BodyCompareScreen(onBack = { nav.popBackStack() }, afterId = e.arguments?.getString("after")?.takeIf { it.isNotEmpty() })
