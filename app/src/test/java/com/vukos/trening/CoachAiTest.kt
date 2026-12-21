@@ -1,0 +1,90 @@
+package com.vukos.trening
+
+import com.vukos.trening.data.CoachAi
+import com.vukos.trening.data.Exercise
+import com.vukos.trening.data.Routine
+import com.vukos.trening.data.RoutineExercise
+import com.vukos.trening.data.Workout
+import com.vukos.trening.data.WorkoutSet
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+class CoachAiTest {
+    private val zone = ZoneOffset.UTC
+    private val today = LocalDate.of(2026, 12, 21)
+    private val bench = Exercise(id = "bench", name = "Bench press", primaryMuscle = "chest", equipment = "barbell")
+    private val ex = mapOf(bench.id to bench)
+    private val routine = Routine(id = "r", name = "Push")
+    private val item = RoutineExercise(id = "ri", routineId = "r", exerciseId = "bench", position = 0, targetSets = 3, repsMin = 8, repsMax = 12, targetKg = 80.0)
+
+    private fun at(d: LocalDate) = d.atTime(18, 0).toInstant(zone).toEpochMilli()
+    private val workouts = (0..5).map { Workout(id = "w$it", name = "Push", startedAt = at(today.minusDays(it * 7L)), finishedAt = at(today.minusDays(it * 7L)) + 3_600_000) }
+    private val sets = workouts.flatMap { w -> (1..3).map { WorkoutSet(workoutId = w.id, exerciseId = "bench", exercisePosition = 0, setIndex = it, weightKg = 80.0, reps = 10, done = true) } }
+
+    private fun summary() = CoachAi.summary(today, workouts, sets, ex, listOf(routine), listOf(item), emptyList(), emptyList(), "muscle", 3, emptyList(), zone = zone)
+
+    @Test fun summaryHasFactsAndPlan() {
+        val s = summary()
+        assertTrue(s.facts.containsKey("sets_chest"))
+        assertTrue(s.facts.containsKey("ex1_best"))
+        assertEquals("ri", s.planItems.keys.single())
+        assertTrue(s.historyDays >= 35)
+        assertTrue("\"routine_exercise_id\":\"ri\"" in s.json)
+    }
+
+    private fun change(kg: Double, sets: Int = 3, id: String = "ri") =
+        JSONObject().put("apply", true).put("routine_exercise_id", id).put("sets", sets).put("reps_min", 6).put("reps_max", 8).put("kg", kg)
+
+    @Test fun changeWithinLimitsIsKept() {
+        val c = CoachAi.validChange(change(85.0), summary(), ex) { 80.0 }
+        assertNotNull(c); assertEquals(85.0, c!!.kg!!, 1e-9)
+    }
+
+    @Test fun weightJumpOverTenPercentIsDropped() {
+        assertNull(CoachAi.validChange(change(90.0), summary(), ex) { 80.0 })
+    }
+
+    @Test fun unknownPlanItemIsDropped() {
+        assertNull(CoachAi.validChange(change(82.5, id = "nope"), summary(), ex) { 80.0 })
+    }
+
+    @Test fun tooManyWeeklySetsIsDropped() {
+        assertNull(CoachAi.validChange(change(80.0, sets = 30), summary(), ex) { 80.0 })
+    }
+
+    @Test fun tipsWithoutValidFactsAreDropped() {
+        val s = summary()
+        val text = JSONObject().put("enough_data", true).put("missing", "").put("tips", org.json.JSONArray()
+            .put(JSONObject().put("title", "Rest longer").put("text", "x").put("goal", "muscle").put("why", "y")
+                .put("fact_ids", org.json.JSONArray().put("made_up")).put("change", JSONObject().put("apply", false)))
+            .put(JSONObject().put("title", "Train chest twice").put("text", "x → y").put("goal", "muscle").put("why", "y")
+                .put("fact_ids", org.json.JSONArray().put("sets_chest")).put("change", change(85.0)))).toString()
+        val r = CoachAi.parseWeekly(text, s, ex) { 80.0 }
+        assertEquals(1, r.tips.size)
+        assertEquals("Train chest twice", r.tips[0].title)
+        assertEquals("x  y", r.tips[0].text)
+        assertNotNull(r.tips[0].change)
+    }
+
+    @Test fun nextTimeOnlyForCurrentExercises() {
+        val s = summary()
+        val text = JSONObject().put("tips", org.json.JSONArray()
+            .put(JSONObject().put("exercise_id", "other").put("title", "a").put("text", "b").put("why", "c").put("note", "")
+                .put("fact_ids", org.json.JSONArray().put("sets_chest")).put("change", JSONObject().put("apply", false)))
+            .put(JSONObject().put("exercise_id", "bench").put("title", "Bench 85 kg").put("text", "b").put("why", "c").put("note", "Rest 3 min")
+                .put("fact_ids", org.json.JSONArray().put("ex1_last")).put("change", JSONObject().put("apply", false)))).toString()
+        val tips = CoachAi.parseNext(text, s, ex, setOf("bench")) { 80.0 }
+        assertEquals("bench", tips.single().exerciseId)
+        assertEquals("Rest 3 min", tips.single().note)
+    }
+
+    @Test fun cost() {
+        assertEquals(1500L, CoachAi.costMicroUsd(5000, 2000))
+    }
+}

@@ -50,6 +50,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
@@ -302,7 +303,7 @@ fun ActiveWorkoutScreen(
                 } else {
                     item(key = "head-$curPos") {
                         ExerciseHeader(
-                            curEx, idx, positions.size, planName, curPrev, curTarget,
+                            curEx, idx, positions.size, planName, curPrev, curTarget, workoutId,
                             onOpen = { curEx?.let { onOpenExercise(it.id) } },
                             onNote = { noteFor = curEx },
                             onRemove = { scope.launch { WorkoutRepo.removeExercise(workoutId, curPos) } },
@@ -434,7 +435,7 @@ private fun NavButton(text: String, back: Boolean, enabled: Boolean, modifier: M
 
 @Composable
 private fun ExerciseHeader(
-    exercise: Exercise?, idx: Int, count: Int, planName: String, previous: List<WorkoutSet>, target: RoutineExercise?,
+    exercise: Exercise?, idx: Int, count: Int, planName: String, previous: List<WorkoutSet>, target: RoutineExercise?, workoutId: String,
     onOpen: () -> Unit, onNote: () -> Unit, onRemove: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -471,6 +472,16 @@ private fun ExerciseHeader(
                     tr("Cilj ${t.targetSets} × $reps", "Target ${t.targetSets} × $reps") + (t.targetKg?.let { " @ ${WorkoutMath.fmtKg(it)} kg" } ?: ""),
                     fontSize = 14.sp, color = Ds.sub,
                 )
+            }
+        }
+        // Beleska od online coacha iz proslog treninga, samo za ovaj put.
+        exercise?.let { com.vukos.trening.data.CoachStore.note(it.id, workoutId) }?.let { note ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ds.aSoft).padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(Icons.Filled.AutoAwesome, null, Modifier.padding(top = 2.dp).size(16.dp), tint = Accent)
+                Text(note, fontSize = 14.sp, lineHeight = 19.sp, color = Ds.aOn)
             }
         }
         exercise?.notes?.takeIf { it.isNotBlank() }?.let { note ->
@@ -810,6 +821,15 @@ private fun SummaryContent(
         com.vukos.trening.data.Coach.nextTime(me, sets, byId, targets.toMap(), allWorkouts, allSets)
     }
     var tipInfo by remember { mutableStateOf<com.vukos.trening.data.CoachTip?>(null) }
+    // Online coach: saveti posle treninga (jednom po treningu), umesto lokalnih.
+    val aiEnabled = com.vukos.trening.data.CoachStore.enabled
+    var aiTips by remember { mutableStateOf(com.vukos.trening.data.CoachStore.nextTime(workoutId)) }
+    LaunchedEffect(workoutId, aiEnabled) {
+        if (aiEnabled && aiTips == null && sets.any(WorkoutMath::isWorking) && com.vukos.trening.data.CoachStore.online()) {
+            val me = com.vukos.trening.data.Workout(id = workoutId, name = name, startedAt = startedAt, finishedAt = System.currentTimeMillis())
+            aiTips = runCatching { com.vukos.trening.data.CoachStore.fetchNextTime(me, sets) }.getOrNull()
+        }
+    }
     val goal = remember { TreningApp.instance.settings.weeklyGoal }
     val today = LocalDate.now()
     val weekDone = allWorkouts.count { TrainingStats.weekStart(JournalStats.dateOf(it)) == TrainingStats.weekStart(today) && it.id != workoutId } + 1
@@ -891,7 +911,27 @@ private fun SummaryContent(
                 }
             }
         }
-        if (nextTips.isNotEmpty()) run {
+        val ai = aiTips?.takeIf { it.isNotEmpty() }
+        if (ai != null) run {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Ds.s1).padding(start = 18.dp, end = 6.dp, top = 14.dp, bottom = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Filled.AutoAwesome, null, Modifier.size(13.dp), tint = Ds.aText)
+                    Text(tr("Za sledeći put", "For next time"), fontSize = 13.sp, color = Ds.sub)
+                }
+                ai.forEach { t ->
+                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(t.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(t.text, fontSize = 13.sp, lineHeight = 18.sp, color = Ds.sub)
+                        }
+                        com.vukos.trening.ui.coach.InfoButton {
+                            tipInfo = com.vukos.trening.ui.coach.tipInfo(t)
+                        }
+                    }
+                    t.change?.let { com.vukos.trening.ui.coach.PlanChangeCard(it, Modifier.padding(top = 8.dp, end = 12.dp)) }
+                }
+            }
+        } else if (nextTips.isNotEmpty()) run {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Ds.s1).padding(start = 18.dp, end = 6.dp, top = 14.dp, bottom = 10.dp)) {
                 Text(tr("Za sledeći put", "For next time"), fontSize = 13.sp, color = Ds.sub)
                 nextTips.forEach { t ->
@@ -930,7 +970,10 @@ private fun SummaryContent(
         Spacer(Modifier.weight(1f))
         run {
             if (done == 0) BigButton(tr("Odbaci trening", "Discard workout"), Ds.danger, Color.White, onDiscard)
-            else BigButton(tr("Sačuvaj u dnevnik", "Save to journal"), Accent, Color.White, onSave)
+            else BigButton(tr("Sačuvaj u dnevnik", "Save to journal"), Accent, Color.White) {
+                com.vukos.trening.data.CoachStore.saveNotes(workoutId, logged.map { it.exerciseId }.distinct(), aiTips.orEmpty())
+                onSave()
+            }
         }
     }
 }

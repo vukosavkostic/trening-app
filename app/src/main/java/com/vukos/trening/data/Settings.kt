@@ -56,6 +56,42 @@ class Settings(context: Context) {
         get() = prefs.getInt("weekly_goal", 3)
         set(v) { prefs.edit().putInt("weekly_goal", v).apply() }
 
+    /** Anthropic API kljuc za online coach, sifrovan (Keystore), kao Notion token. */
+    var anthropicKey: String?
+        get() = prefs.getString("anthropic_key", null)?.let {
+            runCatching { String(crypto.decrypt(Base64.decode(it, Base64.NO_WRAP))) }.getOrNull()
+        }
+        set(value) {
+            prefs.edit().apply {
+                if (value.isNullOrBlank()) remove("anthropic_key")
+                else putString("anthropic_key", Base64.encodeToString(crypto.encrypt(value.trim().toByteArray()), Base64.NO_WRAP))
+            }.apply()
+        }
+
+    /** Online coach je iskljucen dok ga korisnik ne ukljuci. */
+    var onlineCoach: Boolean
+        get() = prefs.getBoolean("online_coach", false)
+        set(v) { prefs.edit().putBoolean("online_coach", v).apply() }
+
+    /** Cilj treninga: strength / muscle / fat_loss / all. */
+    var trainingGoal: String
+        get() = prefs.getString("training_goal", "all") ?: "all"
+        set(v) { prefs.edit().putString("training_goal", v).apply() }
+
+    /** Mesecni limit potrosnje online coacha, u centima. */
+    var aiLimitCents: Int
+        get() = prefs.getInt("ai_limit_cents", 50)
+        set(v) { prefs.edit().putInt("ai_limit_cents", v).apply() }
+
+    /** Potrosnja u tekucem mesecu: mesec (2026-12), broj zahteva, cena u milionitim delovima dolara. */
+    fun aiUsage(month: String): Pair<Int, Long> =
+        if (prefs.getString("ai_month", "") == month) prefs.getInt("ai_calls", 0) to prefs.getLong("ai_micro_usd", 0L) else 0 to 0L
+
+    fun addAiUsage(month: String, microUsd: Long) {
+        val (calls, cost) = aiUsage(month)
+        prefs.edit().putString("ai_month", month).putInt("ai_calls", calls + 1).putLong("ai_micro_usd", cost + microUsd).apply()
+    }
+
     var lastBackupAt: Long
         get() = prefs.getLong("backup_at", 0L)
         set(v) { prefs.edit().putLong("backup_at", v).apply() }

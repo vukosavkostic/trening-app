@@ -240,6 +240,8 @@ private fun AppRoot(openRequest: String?, onOpenHandled: () -> Unit) {
                     onNotion = { nav.navigate("settings_notion") },
                     onBackup = { nav.navigate("settings_backup") },
                     onGoals = { nav.navigate("settings_goals") },
+                    onCoach = { nav.navigate("settings_coach") },
+                    onTrainingGoal = { nav.navigate("settings_goal") },
                     onReminders = { nav.navigate("supp_reminders") },
                     onHelp = { nav.navigate("notion_help") },
                 )
@@ -247,6 +249,10 @@ private fun AppRoot(openRequest: String?, onOpenHandled: () -> Unit) {
             composable("settings_notion") {
                 com.vukos.trening.ui.settings.NotionSettingsScreen(onBack = { nav.popBackStack() }, onHelp = { nav.navigate("notion_help") })
             }
+            composable("settings_coach") {
+                com.vukos.trening.ui.coach.OnlineCoachSettingsScreen(onBack = { nav.popBackStack() }, onGoal = { nav.navigate("settings_goal") })
+            }
+            composable("settings_goal") { com.vukos.trening.ui.coach.TrainingGoalScreen(onBack = { nav.popBackStack() }) }
             composable("settings_backup") { com.vukos.trening.ui.settings.BackupScreen(onBack = { nav.popBackStack() }) }
             composable("settings_goals") { com.vukos.trening.ui.settings.GoalsScreen(onBack = { nav.popBackStack() }) }
             composable(Tab.BODY.route) {

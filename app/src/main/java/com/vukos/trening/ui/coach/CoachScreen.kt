@@ -8,14 +8,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -102,58 +102,59 @@ private fun tipIcon(id: String): androidx.compose.ui.graphics.vector.ImageVector
 fun CoachScreen(onBack: () -> Unit) {
     val tips = rememberWeeklyTips()
     var info by remember { mutableStateOf<CoachTip?>(null) }
-    LazyColumn(
-        Modifier.fillMaxSize().background(Ds.bg).statusBarsPadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp),
+    var ask by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxSize().background(Ds.bg).statusBarsPadding().verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(Ds.s1).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.ChevronLeft, tr("Nazad", "Back"), Modifier.size(20.dp), tint = Ds.ink)
-            }
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Ds.s1).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.ChevronLeft, tr("Nazad", "Back"), Modifier.size(20.dp), tint = Ds.ink)
         }
-        item {
-            Text("Coach", Modifier.padding(top = 8.dp, bottom = 4.dp), fontSize = 34.sp, fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.68).sp, color = Ds.ink)
+        Text("Coach", Modifier.padding(top = 8.dp, bottom = 4.dp), fontSize = 34.sp, fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.68).sp, color = Ds.ink)
+        // Online saveti (kad su ukljuceni i stigli) zamenjuju lokalne, da isti savet ne bude dva puta.
+        val aiShown = OnlineCoachSection(tips.size, onInfo = { info = it }, onAsk = { ask = true })
+        if (!aiShown) LocalTips(tips) { info = it }
+    }
+    info?.let { TipInfoSheet(it) { info = null } }
+    if (ask) AskCoachSheet { ask = false }
+}
+
+/** Lokalni saveti: najvazniji je velika kartica na vrhu, ostali su kratki redovi ispod. */
+@Composable
+private fun LocalTips(tips: List<CoachTip>, onInfo: (CoachTip) -> Unit) {
+    if (tips.isEmpty()) {
+        Text(tr("Za sada nema saveta. Nastavi ovako.", "No tips for now. Keep it up."), Modifier.padding(top = 4.dp), fontSize = 15.sp, color = Ds.sub)
+        return
+    }
+    val top = tips.first()
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Ds.s1)
+            .border(1.dp, com.vukos.trening.ui.theme.Accent.copy(alpha = 0.3f), RoundedCornerShape(26.dp))
+            .padding(start = 20.dp, end = 8.dp, top = 18.dp, bottom = 20.dp),
+    ) {
+        com.vukos.trening.ui.common.Kicker(tr("Najvažnije", "Most important"), Ds.aText)
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(top.title, Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.48).sp,
+                lineHeight = 28.sp, color = Ds.ink)
+            InfoButton { onInfo(top) }
         }
-        if (tips.isEmpty()) item {
-            Text(tr("Za sada nema saveta. Nastavi ovako.", "No tips for now. Keep it up."), Modifier.padding(top = 4.dp), fontSize = 15.sp, color = Ds.sub)
-        }
-        // Najvazniji savet je velika kartica na vrhu, ostali su kratki redovi ispod.
-        tips.firstOrNull()?.let { top ->
-            item(key = top.id) {
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Ds.s1)
-                        .border(1.dp, com.vukos.trening.ui.theme.Accent.copy(alpha = 0.3f), RoundedCornerShape(26.dp))
-                        .padding(start = 20.dp, end = 8.dp, top = 18.dp, bottom = 20.dp),
-                ) {
-                    com.vukos.trening.ui.common.Kicker(tr("Najvažnije", "Most important"), Ds.aText)
-                    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(top.title, Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.48).sp,
-                            lineHeight = 28.sp, color = Ds.ink)
-                        InfoButton { info = top }
-                    }
-                    Text(top.text, Modifier.padding(top = 6.dp, end = 12.dp), fontSize = 15.sp, lineHeight = 22.sp, color = Ds.sub)
+        Text(top.text, Modifier.padding(top = 6.dp, end = 12.dp), fontSize = 15.sp, lineHeight = 22.sp, color = Ds.sub)
+    }
+    if (tips.size > 1) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Ds.s1)) {
+        tips.drop(1).forEachIndexed { i, tip ->
+            if (i > 0) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 54.dp), thickness = 1.dp, color = Ds.line)
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.Top) {
+                Icon(tipIcon(tip.id), null, Modifier.padding(top = 2.dp).size(20.dp), tint = Ds.aText)
+                Column(Modifier.weight(1f).padding(start = 18.dp)) {
+                    Text(tip.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
+                    Text(tip.text, Modifier.padding(top = 2.dp), fontSize = 14.sp, lineHeight = 20.sp, color = Ds.sub)
                 }
-            }
-        }
-        if (tips.size > 1) item(key = "rest") {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Ds.s1)) {
-                tips.drop(1).forEachIndexed { i, tip ->
-                    if (i > 0) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 54.dp), thickness = 1.dp, color = Ds.line)
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.Top) {
-                        Icon(tipIcon(tip.id), null, Modifier.padding(top = 2.dp).size(20.dp), tint = Ds.aText)
-                        Column(Modifier.weight(1f).padding(start = 18.dp)) {
-                            Text(tip.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
-                            Text(tip.text, Modifier.padding(top = 2.dp), fontSize = 14.sp, lineHeight = 20.sp, color = Ds.sub)
-                        }
-                        InfoButton { info = tip }
-                    }
-                }
+                InfoButton { onInfo(tip) }
             }
         }
     }
-    info?.let { TipInfoSheet(it) { info = null } }
 }
 
 /** Diskretna ikonica koja otvara razlog i izvor saveta. */
