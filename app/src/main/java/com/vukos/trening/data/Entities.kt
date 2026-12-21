@@ -118,6 +118,8 @@ data class WorkoutSet(
     @ColumnInfo(defaultValue = "normal") val setType: String = SetType.NORMAL,
     /** Stvarna pauza posle ovog seta (s), do sledeceg seta iste vezbe; null = nije izmerena. */
     val restSec: Int? = null,
+    /** Kada je set stikliran (ms); null = nije stikliran ili je unet pre verzije 0.25. */
+    val doneAt: Long? = null,
     val notionPageId: String? = null,
     val updatedAt: Long = System.currentTimeMillis(),
     val dirty: Boolean = true,
