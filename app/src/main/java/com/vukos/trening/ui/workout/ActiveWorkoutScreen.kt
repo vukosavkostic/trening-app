@@ -10,7 +10,6 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.automirrored.outlined.Assignment
 
-import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -204,15 +203,13 @@ fun ActiveWorkoutScreen(
     LaunchedEffect(Unit) {
         while (true) { now = System.currentTimeMillis(); delay(1000 - now % 1000) }
     }
-    // Kraj odmora: vibracija, pa traka prelazi na "Sledeće".
+    // Kraj odmora: traka prelazi na "Sledeće". Zvuk, vibraciju i notifikaciju daje RestAlarm
+    // (radi i kad je aplikacija u pozadini ili je ekran zakljucan).
     LaunchedEffect(RestTimer.endsAt) {
         val end = RestTimer.endsAt
         if (end == 0L) return@LaunchedEffect
         delay((end - System.currentTimeMillis()).coerceAtLeast(0))
-        if (RestTimer.endsAt == end) {
-            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            RestTimer.skip(); restOpen = false
-        }
+        if (RestTimer.endsAt == end) { RestTimer.finished(); restOpen = false }
     }
 
     // Razlika u odnosu na plan (za "Ažuriraj plan" na pregledu).
