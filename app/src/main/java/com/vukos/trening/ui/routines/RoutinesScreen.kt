@@ -172,9 +172,9 @@ fun RoutinesScreen(
                             Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(if (i < thisWeek) Accent else Ds.s3))
                         }
                     }
+                    com.vukos.trening.ui.coach.CoachLine(coachTips.size, onOpenCoach)
                 }
             }
-            item { com.vukos.trening.ui.coach.CoachCard(coachTips.size, onOpenCoach) }
             item {
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ds.s1).clickable { onStart(null) }

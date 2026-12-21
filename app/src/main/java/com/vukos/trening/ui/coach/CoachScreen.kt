@@ -3,6 +3,7 @@ package com.vukos.trening.ui.coach
 import com.vukos.trening.i18n.tr
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,13 +16,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.MonitorWeight
+import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -62,21 +69,32 @@ fun rememberWeeklyTips(): List<CoachTip> {
     }
 }
 
-/** Kartica na Trening tabu: koliko saveta ima, dodir otvara Coach ekran. */
+/** Red na dnu plocice "Ova nedelja": koliko saveta ima, dodir otvara Coach ekran. */
 @Composable
-fun CoachCard(count: Int, onClick: () -> Unit) {
+fun CoachLine(count: Int, onClick: () -> Unit) {
+    androidx.compose.material3.HorizontalDivider(Modifier.padding(top = 14.dp), thickness = 1.dp, color = Ds.line)
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ds.s1).clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(top = 12.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(Icons.Outlined.Lightbulb, null, Modifier.size(20.dp), tint = Ds.aText)
-        Column(Modifier.weight(1f)) {
-            Text("Coach", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
-            Text(if (count == 0) tr("Nema novih saveta", "No new tips") else Coach.countText(count), fontSize = 13.sp, color = Ds.sub)
-        }
+        Icon(Icons.Outlined.Lightbulb, null, Modifier.size(16.dp), tint = Ds.aText)
+        Text(
+            if (count == 0) tr("Coach nema novih saveta", "No new tips from Coach") else tr("Coach ima ${Coach.countText(count)}", "Coach has ${Coach.countText(count)}"),
+            Modifier.weight(1f), fontSize = 14.sp, color = Ds.ink,
+        )
         Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
     }
+}
+
+/** Ikonica teme saveta. */
+private fun tipIcon(id: String): androidx.compose.ui.graphics.vector.ImageVector = when {
+    id == "frequency" -> Icons.Filled.Repeat
+    id.startsWith("volume") -> Icons.Filled.Layers
+    id == "protein" -> Icons.Outlined.Restaurant
+    id.startsWith("weight") -> Icons.Outlined.MonitorWeight
+    id == "failure" -> Icons.Outlined.Bolt
+    id == "deload" -> Icons.Outlined.BatteryChargingFull
+    else -> Icons.Outlined.CalendarToday
 }
 
 /** Coach ekran: nedeljni saveti, razlog i izvor na ikonicu. */
@@ -101,13 +119,37 @@ fun CoachScreen(onBack: () -> Unit) {
         if (tips.isEmpty()) item {
             Text(tr("Za sada nema saveta. Nastavi ovako.", "No tips for now. Keep it up."), Modifier.padding(top = 4.dp), fontSize = 15.sp, color = Ds.sub)
         }
-        items(tips, key = { it.id }) { tip ->
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Ds.s1).padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 18.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(tip.title, Modifier.weight(1f).padding(top = 10.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
-                    InfoButton { info = tip }
+        // Najvazniji savet je velika kartica na vrhu, ostali su kratki redovi ispod.
+        tips.firstOrNull()?.let { top ->
+            item(key = top.id) {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Ds.s1)
+                        .border(1.dp, com.vukos.trening.ui.theme.Accent.copy(alpha = 0.3f), RoundedCornerShape(26.dp))
+                        .padding(start = 20.dp, end = 8.dp, top = 18.dp, bottom = 20.dp),
+                ) {
+                    com.vukos.trening.ui.common.Kicker(tr("Najvažnije", "Most important"), Ds.aText)
+                    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(top.title, Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.48).sp,
+                            lineHeight = 28.sp, color = Ds.ink)
+                        InfoButton { info = top }
+                    }
+                    Text(top.text, Modifier.padding(top = 6.dp, end = 12.dp), fontSize = 15.sp, lineHeight = 22.sp, color = Ds.sub)
                 }
-                Text(tip.text, Modifier.padding(top = 4.dp, end = 12.dp), fontSize = 15.sp, lineHeight = 21.sp, color = Ds.sub)
+            }
+        }
+        if (tips.size > 1) item(key = "rest") {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Ds.s1)) {
+                tips.drop(1).forEachIndexed { i, tip ->
+                    if (i > 0) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 54.dp), thickness = 1.dp, color = Ds.line)
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.Top) {
+                        Icon(tipIcon(tip.id), null, Modifier.padding(top = 2.dp).size(20.dp), tint = Ds.aText)
+                        Column(Modifier.weight(1f).padding(start = 18.dp)) {
+                            Text(tip.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
+                            Text(tip.text, Modifier.padding(top = 2.dp), fontSize = 14.sp, lineHeight = 20.sp, color = Ds.sub)
+                        }
+                        InfoButton { info = tip }
+                    }
+                }
             }
         }
     }
