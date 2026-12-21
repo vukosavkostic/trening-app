@@ -66,7 +66,7 @@ class CoachTest {
         val target = RoutineExercise(routineId = "r", exerciseId = "bench", position = 0, repsMin = 8, repsMax = 12)
         val t = tips(listOf(w), s, focus = "w", targets = mapOf("bench" to target))
         val p = t.first { it.id == "progress:bench" }
-        assertTrue(p.text.contains("82,5") || p.text.contains("82.5"))
+        assertTrue(p.title.contains("82,5") || p.title.contains("82.5"))
     }
 
     @Test fun fractionalSetsCountSecondaryAsHalf() {

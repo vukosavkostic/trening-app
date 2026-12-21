@@ -160,11 +160,12 @@ object Coach {
             WorkoutMath.progression(ss, t)?.let { kg ->
                 out += Tip(
                     "progress:$exId", Kind.PROGRESS, 2,
-                    tr("${name(exId)}: vreme je za više", "${name(exId)}: time to go up"),
-                    tr("Svi setovi su stigli do ${t.repsMax ?: t.repsMin} ponavljanja. Sledeći put probaj ${WorkoutMath.fmtKg(kg)} kg i kreni od ${t.repsMin ?: t.repsMax} ponavljanja.",
-                        "Every set hit ${t.repsMax ?: t.repsMin} reps. Next time try ${WorkoutMath.fmtKg(kg)} kg starting at ${t.repsMin ?: t.repsMax} reps."),
-                    tr("Dvostruka progresija: prvo ponavljanja do vrha raspona, pa težina. Povećanje i težine i ponavljanja radi (Plotkin i sar. 2022).",
-                        "Double progression: reps to the top of the range, then load. Both load and rep progression work (Plotkin et al. 2022)."),
+                    tr("${name(exId)}: ${WorkoutMath.fmtKg(kg)} kg",
+                        "${name(exId)}: ${WorkoutMath.fmtKg(kg)} kg"),
+                    tr("Svi setovi su imali ${t.repsMax ?: t.repsMin} ponavljanja. Sledeći put kreni od ${t.repsMin ?: t.repsMax}.",
+                        "Every set hit ${t.repsMax ?: t.repsMin} reps. Next time start at ${t.repsMin ?: t.repsMax}."),
+                    tr("Kad svi setovi stignu do vrha raspona, dodaj težinu. Plotkin i sar. 2022.",
+                        "When every set reaches the top of the range, add weight. Plotkin et al. 2022."),
                 )
             }
         }
@@ -182,13 +183,12 @@ object Coach {
                     val pct = drop?.let { (it * 100).roundToInt() }
                     out += Tip(
                         "rest:$exId", Kind.REST, 2,
-                        tr("${name(exId)}: odmaraj duže", "${name(exId)}: rest longer"),
-                        tr("Pauza ti je bila oko ${fmtSec(med)}" + (if (dropped) ", a ponavljanja su pala $pct% od prvog do poslednjeg seta." else ".") +
-                            " Probaj ${if (compound) "2–3 min" else "1:30–2 min"} – uradićeš više ponavljanja sa istom težinom.",
-                            "Your rest was about ${fmtSec(med)}" + (if (dropped) " and reps dropped $pct% from first to last set." else ".") +
-                            " Try ${if (compound) "2–3 min" else "1:30–2 min"} – you'll get more reps with the same weight."),
-                        tr("Pauze duže od 60–90 s daju malo bolji rast mišića, verovatno jer čuvaju ukupan volumen (Singer i sar. 2024, meta-analiza). Sa 1 min ponavljanja padaju već od 2. seta, sa 2–3 min tek od 3.–4. (akutne studije na benč presu, PubMed 24045632 i 21993029; Schoenfeld i sar. 2016).",
-                            "Rests longer than 60–90 s give slightly more growth, likely by preserving volume (Singer et al. 2024, meta-analysis). With 1 min reps drop from set 2, with 2–3 min only from set 3–4 (acute bench press studies, PubMed 24045632 and 21993029; Schoenfeld et al. 2016)."),
+                tr("${name(exId)}: odmori ${if (compound) "2–3 min" else "1:30–2 min"}",
+                    "${name(exId)}: rest ${if (compound) "2–3 min" else "1:30–2 min"}"),
+                tr("Pauza je bila ${fmtSec(med)}" + (if (dropped) ", a ponavljanja su pala za $pct%." else "."),
+                    "Your rest was ${fmtSec(med)}" + (if (dropped) " and reps dropped $pct%." else ".")),
+                tr("Duža pauza čuva ponavljanja u sledećim setovima. Singer i sar. 2024.",
+                    "Longer rest keeps reps up in later sets. Singer et al. 2024."),
                     )
                 }
             }
@@ -196,11 +196,12 @@ object Coach {
             val medAll = median(allRests)
             if (medAll != null && allRests.size >= 6 && medAll > LONG_REST_SEC) out += Tip(
                 "rest:long", Kind.REST, 4,
-                tr("Pauze možeš da skratiš", "You can shorten your rests"),
-                tr("Prosečna pauza ti je ${fmtSec(medAll)}. Za rast mišića 2–3 min je dovoljno – trening će biti kraći, a efekat isti.",
-                    "Your typical rest is ${fmtSec(medAll)}. For muscle growth 2–3 min is enough – shorter session, same result."),
-                tr("Preko ~90 s korist za rast mišića se izravnava (Singer i sar. 2024); slobodno izabrana pauza daje sličan učinak kao fiksna (studije 2023–2024).",
-                    "Beyond ~90 s the hypertrophy benefit plateaus (Singer et al. 2024); self-selected rest performs similarly to fixed rest (2023–2024 studies)."),
+                tr("Pauze mogu da budu kraće",
+                    "Your rests can be shorter"),
+                tr("Pauza ti je oko ${fmtSec(medAll)}. Dovoljno je 2–3 min.",
+                    "Your rest is about ${fmtSec(medAll)}. 2–3 min is enough."),
+                tr("Posle 90 s duža pauza ne donosi više rasta. Singer i sar. 2024.",
+                    "Past 90 s, longer rest adds no growth. Singer et al. 2024."),
             )
         }
 
@@ -209,11 +210,12 @@ object Coach {
             fractionalSets(focusSets, input.exercises).filter { it.value > SESSION_SET_CAP }.forEach { (g, v) ->
                 out += Tip(
                     "session:${g.name}", Kind.VOLUME, 4,
-                    tr("${g.label}: mnogo setova u jednom treningu", "${g.label}: lots of sets in one session"),
-                    tr("Danas ${fmt(v)} setova za ${g.label.lowercase()}. Posle ~11 po treningu korist opada – bolje podeli na 2 treninga nedeljno.",
-                        "${fmt(v)} sets for ${g.label.lowercase()} today. Past ~11 per session returns diminish – split it over 2 sessions a week."),
-                    tr("Meta-regresija o volumenu po treningu: tačka opadajuće koristi ~11 frakcionih setova za hipertrofiju (Remmert i sar. 2025/2026).",
-                        "Per-session volume meta-regression: diminishing returns at ~11 fractional sets for hypertrophy (Remmert et al. 2025/2026)."),
+                tr("${g.label}: ${fmt(v)} setova danas",
+                    "${g.label}: ${fmt(v)} sets today"),
+                tr("Posle 11 setova korist opada. Podeli ih na 2 treninga.",
+                    "Past 11 sets the benefit drops. Split them over 2 sessions."),
+                tr("Korist po treningu opada posle oko 11 setova za isti mišić. Remmert i sar. 2025.",
+                    "The benefit per session drops after about 11 sets for one muscle. Remmert et al. 2025."),
                 )
             }
         }
@@ -226,11 +228,12 @@ object Coach {
             val hit = now.filter { it.value >= 4 && (before[it.key] ?: 0.0) >= 6 }.keys
             if (hit.isNotEmpty()) out += Tip(
                 "recovery", Kind.RECOVERY, 3,
-                tr("Kratak oporavak: ${hit.joinToString { it.label.lowercase() }}", "Short recovery: ${hit.joinToString { it.label.lowercase() }}"),
-                tr("Ove mišiće si teško radio i pre manje od 48 h. Ako ti pada snaga, ostavi im bar 2 dana između treninga.",
-                    "You trained these hard less than 48 h ago. If strength is dropping, give them at least 2 days between sessions."),
-                tr("Posle teških setova, posebno do otkaza, snaga se vraća za 24–48 h, a nekad i 72 h (Morán-Navarro i sar. 2017; pregled 2024).",
-                    "After hard sets, especially to failure, strength takes 24–48 h, sometimes 72 h, to return (Morán-Navarro et al. 2017; 2024 review)."),
+                tr("Kratak oporavak: ${hit.joinToString { it.label.lowercase() }}",
+                    "Short recovery: ${hit.joinToString { it.label.lowercase() }}"),
+                tr("Ove mišiće si radio pre manje od 48 h. Ostavi im 2 dana između treninga.",
+                    "You trained these less than 48 h ago. Give them 2 days between sessions."),
+                tr("Snaga se posle teških setova vraća za 24 do 48 h. Morán-Navarro i sar. 2017.",
+                    "Strength returns 24 to 48 h after hard sets. Morán-Navarro et al. 2017."),
             )
         }
 
@@ -244,11 +247,12 @@ object Coach {
             val bestBefore = ss.dropLast(3).maxOf { e1rm(it.second) }
             if (bestBefore > 0 && last3.max() <= bestBefore * 1.005) out += Tip(
                 "plateau:$exId", Kind.PLATEAU, 2,
-                tr("${name(exId)}: stojiš u mestu", "${name(exId)}: you've stalled"),
-                tr("Procenjeni 1RM nije porastao 3 treninga zaredom (najbolje ranije ${WorkoutMath.fmtKg(bestBefore.round1())} kg). Probaj jedno: dodaj 1 set, promeni raspon ponavljanja (npr. 6–8 umesto 8–12), produži pauzu ili zameni varijantu vežbe.",
-                    "Estimated 1RM hasn't improved for 3 sessions (best before ${WorkoutMath.fmtKg(bestBefore.round1())} kg). Try one: add a set, change the rep range (e.g. 6–8 instead of 8–12), rest longer or swap the variation."),
-                tr("Volumen ima dozni odgovor sa opadajućom koristi (Pelland i sar. 2024/2026); teži i lakši rasponi daju sličan rast, teži više snage (Lopez i sar. 2021).",
-                    "Volume has a dose-response with diminishing returns (Pelland et al. 2024/2026); heavy and light ranges grow muscle similarly, heavy builds more strength (Lopez et al. 2021)."),
+                tr("${name(exId)}: bez napretka 3 treninga",
+                    "${name(exId)}: no progress in 3 sessions"),
+                tr("Probaj 6–8 ponavljanja, jedan set više ili dužu pauzu.",
+                    "Try 6–8 reps, one more set or a longer rest."),
+                tr("Promena raspona ili broja setova često pokrene napredak. Pelland i sar. 2024.",
+                    "Changing the rep range or set count often restarts progress. Pelland et al. 2024."),
             )
         }
 
@@ -269,11 +273,12 @@ object Coach {
             }
             if (evaluated >= 3 && dropped >= 3 && dropped * 2 >= evaluated) out += Tip(
                 "deload:fatigue", Kind.DELOAD, 1,
-                tr("Znaci umora – razmisli o lakšoj nedelji", "Signs of fatigue – consider an easier week"),
-                tr("Na $dropped od $evaluated vežbi ove nedelje si slabiji 5%+ nego prošlih treninga. Jedna lakša nedelja (oko pola setova, iste težine, daleko od otkaza) obično vrati snagu.",
-                    "You're 5%+ weaker on $dropped of $evaluated exercises this week vs. recent sessions. One easier week (about half the sets, same weights, far from failure) usually brings strength back."),
-                tr("Međunarodni Delphi konsenzus trenera: deload smanjuje volumen i/ili intenzitet, obično svakih 4–8 nedelja ili kad padne performansa (Bell i sar. 2023). Nedelja pauze ne umanjuje rast mišića (Coleman i sar. 2024).",
-                    "International coach Delphi consensus: deloads cut volume and/or intensity, typically every 4–8 weeks or when performance drops (Bell et al. 2023). A week off doesn't reduce hypertrophy (Coleman et al. 2024)."),
+                tr("Vreme je za lakšu nedelju",
+                    "Time for an easier week"),
+                tr("Slabiji si na $dropped od $evaluated vežbi. Radi pola setova sa istim težinama.",
+                    "You are weaker on $dropped of $evaluated exercises. Do half the sets with the same weights."),
+                tr("Lakša nedelja vraća snagu i ne smanjuje mišiće. Bell i sar. 2023.",
+                    "An easier week restores strength and keeps muscle. Bell et al. 2023."),
             )
             else {
                 // Planirani deload: 8+ nedelja zaredom bez lakse nedelje.
@@ -285,11 +290,12 @@ object Coach {
                 val streak = weekly.drop(1).takeWhile { it > 0 && it >= med * 0.6 }.size
                 if (med > 0 && streak >= DELOAD_WEEKS) out += Tip(
                     "deload:planned", Kind.DELOAD, 3,
-                    tr("$streak nedelja bez predaha", "$streak weeks without a break"),
-                    tr("Treniraš $streak nedelja zaredom punim tempom. Planiraj jednu lakšu nedelju (oko pola setova) – nije obavezno, ali pomaže kod umora i bolova u zglobovima.",
-                        "You've trained $streak weeks straight at full volume. Plan an easier week (about half the sets) – optional, but it helps with fatigue and achy joints."),
-                    tr("Treneri iz Delphi studije najčešće ubacuju deload svakih 4–8 nedelja (Bell i sar. 2023).",
-                        "Coaches in the Delphi study most often deload every 4–8 weeks (Bell et al. 2023)."),
+                tr("$streak nedelja bez predaha",
+                    "$streak weeks without a break"),
+                tr("Planiraj jednu lakšu nedelju sa pola setova.",
+                    "Plan one easier week with half the sets."),
+                tr("Treneri ubacuju lakšu nedelju na svakih 4 do 8 nedelja. Bell i sar. 2023.",
+                    "Coaches add an easier week every 4 to 8 weeks. Bell et al. 2023."),
                 )
             }
         }
@@ -300,11 +306,12 @@ object Coach {
             val fail = week.count { it.setType == SetType.FAILURE }
             if (week.size >= 8 && fail * 2 >= week.size) out += Tip(
                 "failure", Kind.RECOVERY, 3,
-                tr("Mnogo setova do otkaza", "Lots of sets to failure"),
-                tr("$fail od ${week.size} radnih setova ove nedelje je do otkaza. Na teškim vežbama stani 1–2 ponavljanja pre otkaza, a otkaz ostavi za poslednji set ili izolacione vežbe.",
-                    "$fail of ${week.size} working sets this week went to failure. Stop 1–2 reps short on heavy lifts; save failure for the last set or isolation work."),
-                tr("Otkaz nije neophodan za snagu i rast (Grgic i sar. 2022), korist je mala (Refalo i sar. 2023), a oporavak traje duže (Morán-Navarro 2017). ACSM 2026: otkaz nije bitan za većinu.",
-                    "Failure isn't required for strength or size (Grgic et al. 2022), the benefit is small (Refalo et al. 2023) and recovery takes longer (Morán-Navarro 2017). ACSM 2026: failure doesn't matter much for most people."),
+                tr("Mnogo setova do otkaza",
+                    "Many sets to failure"),
+                tr("Na teškim vežbama stani 1 do 2 ponavljanja pre otkaza.",
+                    "On heavy lifts stop 1 to 2 reps before failure."),
+                tr("Otkaz malo doprinosi, a oporavak traje duže. Refalo i sar. 2023.",
+                    "Failure adds little and recovery takes longer. Refalo et al. 2023."),
             )
         }
 
@@ -320,22 +327,22 @@ object Coach {
             val low = Group.entries.filter { (it.major || it in trained28) && (week[it] ?: 0.0) < LOW_WEEKLY_SETS }
             if (low.isNotEmpty() && last7.isNotEmpty()) out += Tip(
                 "volume:low", Kind.VOLUME, 3,
-                tr("Zaostaju: ${low.joinToString { it.label.lowercase() }}", "Falling behind: ${low.joinToString { it.label.lowercase() }}"),
-                tr("U poslednjih 7 dana: " + low.joinToString { "${it.label.lowercase()} ${fmt(week[it] ?: 0.0)}" } +
-                    " setova. Za rast ciljaj bar ~10 nedeljno po mišiću (može i 4–6 za održavanje), podeljeno na 2 treninga.",
-                    "Last 7 days: " + low.joinToString { "${it.label.lowercase()} ${fmt(week[it] ?: 0.0)}" } +
-                    " sets. For growth aim for ~10 a week per muscle (4–6 maintains), split over 2 sessions."),
-                tr("Setovi se broje frakciono (sporedni mišić = 0,5). Više nedeljnih setova = više rasta, sa opadajućom koristi (Pelland i sar. 2024/2026; Schoenfeld i sar. 2017). ACSM 2026: ~10 setova po mišiću nedeljno, svaki mišić 2× nedeljno.",
-                    "Sets are counted fractionally (secondary muscle = 0.5). More weekly sets = more growth, with diminishing returns (Pelland et al. 2024/2026; Schoenfeld et al. 2017). ACSM 2026: ~10 sets per muscle per week, each muscle 2× a week."),
+                tr("Malo setova: ${low.joinToString { it.label.lowercase() }}",
+                    "Few sets: ${low.joinToString { it.label.lowercase() }}"),
+                tr("Ove nedelje: " + low.joinToString { "${it.label.lowercase()} ${fmt(week[it] ?: 0.0)}" } + ". Ciljaj bar 10.",
+                    "This week: " + low.joinToString { "${it.label.lowercase()} ${fmt(week[it] ?: 0.0)}" } + ". Aim for at least 10."),
+                tr("Mišić raste od oko 10 setova nedeljno. Schoenfeld i sar. 2017.",
+                    "A muscle grows from about 10 sets a week. Schoenfeld et al. 2017."),
             )
             val high = week.filter { it.value > HIGH_WEEKLY_SETS }.keys
             if (high.isNotEmpty()) out += Tip(
                 "volume:high", Kind.VOLUME, 4,
-                tr("Puno volumena: ${high.joinToString { it.label.lowercase() }}", "High volume: ${high.joinToString { it.label.lowercase() }}"),
-                tr("Preko 25 setova nedeljno za ${high.joinToString { it.label.lowercase() }}. Ako napredak stoji ili se teško oporavljaš, skini nekoliko setova.",
-                    "Over 25 weekly sets for ${high.joinToString { it.label.lowercase() }}. If progress stalls or recovery suffers, drop a few sets."),
-                tr("Kriva volumen–rast se izravnava pri visokim vrednostima, a nesigurnost raste (Pelland i sar. 2024/2026).",
-                    "The volume–growth curve flattens at high values and uncertainty grows (Pelland et al. 2024/2026)."),
+                tr("Mnogo setova: ${high.joinToString { it.label.lowercase() }}",
+                    "Many sets: ${high.joinToString { it.label.lowercase() }}"),
+                tr("Preko 25 setova nedeljno. Ako napredak stoji, skini par setova.",
+                    "Over 25 sets a week. If progress stalls, drop a few."),
+                tr("Posle mnogo setova korist je sve manja. Pelland i sar. 2024.",
+                    "The more sets, the smaller the gain. Pelland et al. 2024."),
             )
             // Ucestalost: velika grupa sa dosta setova, ali samo jedan dan.
             val oncePerWeek = Group.entries.filter { g ->
@@ -343,11 +350,12 @@ object Coach {
             }
             if (oncePerWeek.isNotEmpty()) out += Tip(
                 "frequency", Kind.VOLUME, 4,
-                tr("Samo jednom nedeljno: ${oncePerWeek.joinToString { it.label.lowercase() }}", "Only once a week: ${oncePerWeek.joinToString { it.label.lowercase() }}"),
-                tr("Iste setove podeli na 2 dana – lakše je održati kvalitet setova i manje je umora po treningu.",
-                    "Split the same sets over 2 days – easier to keep set quality and less fatigue per session."),
-                tr("ACSM 2026 preporučuje svaki mišić bar 2× nedeljno; uz isti volumen ucestalost malo menja (Schoenfeld i sar. 2019), ali volumen po treningu ima gornju granicu (Remmert i sar.).",
-                    "ACSM 2026 recommends each muscle at least 2× a week; with equal volume frequency matters little (Schoenfeld et al. 2019), but per-session volume has a ceiling (Remmert et al.)."),
+                tr("Samo jednom nedeljno: ${oncePerWeek.joinToString { it.label.lowercase() }}",
+                    "Only once a week: ${oncePerWeek.joinToString { it.label.lowercase() }}"),
+                tr("Iste setove podeli na 2 dana.",
+                    "Split the same sets over 2 days."),
+                tr("Isti broj setova u 2 dana daje bar isti rast, a treninzi su kraći. Schoenfeld i sar. 2019.",
+                    "The same sets over 2 days grow at least as much, with shorter sessions. Schoenfeld et al. 2019."),
             )
         }
 
@@ -357,32 +365,24 @@ object Coach {
             val gap = prev?.let { ChronoUnit.DAYS.between(date(it), date(focus)) } ?: 0
             if (gap >= RETURN_GAP_DAYS) out += Tip(
                 "return", Kind.CONSISTENCY, 2,
-                tr("Dobrodošao nazad!", "Welcome back!"),
-                tr("Pauza je bila $gap dana. Prve 1–2 nedelje idi sa ~10–20% manjom težinom i dalje od otkaza – snaga se brzo vraća.",
-                    "That was a $gap-day break. For the first 1–2 weeks use ~10–20% less weight and stay further from failure – strength comes back fast."),
-                tr("Posle pauze snaga i mišići se vraćaju brže nego što su prvi put stečeni (RCT periodični vs. kontinuirani trening 2024; Cumming i sar. 2024).",
-                    "After a break, strength and size return faster than they were first built (2024 periodic vs. continuous RCT; Cumming et al. 2024)."),
+                tr("Dobrodošao nazad",
+                    "Welcome back"),
+                tr("Pauza je bila $gap dana. Prve 2 nedelje radi sa 10 do 20% manjom težinom.",
+                    "Your break was $gap days. For 2 weeks use 10 to 20% less weight."),
+                tr("Snaga se posle pauze brzo vraća. Cumming i sar. 2024.",
+                    "Strength comes back fast after a break. Cumming et al. 2024."),
             )
         } else {
             val last = finished.lastOrNull()
             val days = last?.let { ChronoUnit.DAYS.between(date(it), input.today) }
             if (days != null && days >= 7) out += Tip(
                 "nudge", Kind.CONSISTENCY, 1,
-                tr("$days dana bez treninga", "$days days without training"),
-                tr("Nije bitan savršen plan – bitno je da se vratiš. I kratak trening od 30 min se računa.",
-                    "A perfect plan doesn't matter – coming back does. Even a 30-minute session counts."),
-                tr("ACSM 2026: najveća korist je redovno vežbanje bilo kog oblika. Rana doslednost najbolje predviđa dugoročno vežbanje (studija korisnika aplikacije 2026).",
-                    "ACSM 2026: the biggest win is training regularly, in any form. Early consistency best predicts long-term adherence (2026 app-user study)."),
-            )
-            val ws = TrainingStats.weekStart(input.today)
-            val thisWeek = finished.count { TrainingStats.weekStart(date(it)) == ws }
-            val streak = TrainingStats.streak(finished.map(::date), input.weeklyGoal, input.today)
-            if (streak >= 2) out += Tip(
-                "streak", Kind.CONSISTENCY, 5,
-                tr("$streak nedelja zaredom ispunjen cilj 🔥", "$streak weeks in a row on target 🔥"),
-                tr("Ove nedelje: $thisWeek/${input.weeklyGoal}. Doslednost je najvažniji faktor napretka.",
-                    "This week: $thisWeek/${input.weeklyGoal}. Consistency is the biggest driver of progress."),
-                tr("ACSM 2026, pregled 137 sistematskih pregleda.", "ACSM 2026, overview of 137 systematic reviews."),
+                tr("$days dana bez treninga",
+                    "$days days without training"),
+                tr("I kratak trening od 30 min se računa.",
+                    "Even a 30 min session counts."),
+                tr("Najviše napreduje onaj ko trenira redovno. ACSM 2026.",
+                    "Training regularly matters most. ACSM 2026."),
             )
         }
 
@@ -395,11 +395,12 @@ object Coach {
                 val perKg = avg / weight
                 if (perKg < PROTEIN_G_PER_KG * 0.9) out += Tip(
                     "protein", Kind.NUTRITION, 3,
-                    tr("Malo proteina", "Low protein"),
-                    tr("Prosek ${avg.roundToInt()} g dnevno (${"%.1f".format(perKg)} g/kg). Za rast mišića ciljaj ~${(weight * PROTEIN_G_PER_KG).roundToInt()} g (1,6 g/kg).",
-                        "Average ${avg.roundToInt()} g a day (${"%.1f".format(perKg)} g/kg). For muscle growth aim for ~${(weight * PROTEIN_G_PER_KG).roundToInt()} g (1.6 g/kg)."),
-                    tr("Meta-analiza 49 studija: korist proteina za mišićnu masu se izravnava oko 1,6 g/kg dnevno (Morton i sar. 2018).",
-                        "Meta-analysis of 49 studies: the protein benefit for lean mass plateaus around 1.6 g/kg/day (Morton et al. 2018)."),
+                tr("Proteini: ${avg.roundToInt()} g dnevno",
+                    "Protein: ${avg.roundToInt()} g a day"),
+                tr("Ciljaj ${(weight * PROTEIN_G_PER_KG).roundToInt()} g.",
+                    "Aim for ${(weight * PROTEIN_G_PER_KG).roundToInt()} g."),
+                tr("Do 1,6 g po kg kilaže proteini pomažu rast. Morton i sar. 2018.",
+                    "Up to 1.6 g per kg of body weight, protein helps growth. Morton et al. 2018."),
                 )
             }
             // Brz gubitak kilaze: nedeljna promena iz proseka poslednjih 7 dana vs 14-20 dana ranije.
@@ -410,11 +411,12 @@ object Coach {
                 val pctWeek = (before - now) / before * 100 / 2
                 if (pctWeek > FAST_LOSS_PCT_WEEK) out += Tip(
                     "weightloss", Kind.NUTRITION, 3,
-                    tr("Brzo gubiš kilažu", "You're losing weight fast"),
-                    tr("Oko ${"%.1f".format(pctWeek)}% telesne mase nedeljno. Da sačuvaš mišiće, ciljaj 0,5–1% nedeljno (deficit do ~500 kcal) i drži težine na treningu.",
-                        "About ${"%.1f".format(pctWeek)}% of body weight a week. To keep muscle, aim for 0.5–1% a week (deficit up to ~500 kcal) and keep your training weights."),
-                    tr("Deficit energije umanjuje rast mišićne mase uz trening, a deficit veći od ~500 kcal dnevno ga može sasvim sprečiti; snaga se čuva (Murphy i Koehler 2022).",
-                        "An energy deficit blunts lean-mass gains from training; deficits over ~500 kcal/day may prevent them; strength is preserved (Murphy & Koehler 2022)."),
+                tr("Brzo gubiš kilažu",
+                    "You are losing weight fast"),
+                tr("Oko ${"%.1f".format(pctWeek)}% nedeljno. Da sačuvaš mišiće, gubi do 1% nedeljno.",
+                    "About ${"%.1f".format(pctWeek)}% a week. To keep muscle, lose up to 1% a week."),
+                tr("Veliki deficit koči rast mišića. Murphy i Koehler 2022.",
+                    "A large deficit slows muscle growth. Murphy and Koehler 2022."),
                 )
             }
         }
@@ -429,4 +431,13 @@ object Coach {
     fun typicalRest(sets: List<WorkoutSet>): Int? = median(sets.filter { !it.deleted }.mapNotNull { it.restSec })
 
     fun fmtRest(sec: Int) = fmtSec(sec)
+
+    /** Savet za jedan trening (kraj treninga). Ostali su nedeljni (Coach ekran). */
+    fun isSessionTip(t: Tip) = t.id.substringBefore(':') in setOf("progress", "rest", "session", "recovery", "plateau", "return")
+
+    /** Savet koji se proverava u Statistici (setovi po misicu). */
+    fun opensStats(t: Tip) = t.id.startsWith("volume:") || t.id == "frequency"
+
+    /** Preporucena pauza za vezbu, za traku odmora. */
+    fun restHint(e: Exercise?) = if (isCompound(e)) "2–3 min" else "1:30–2 min"
 }
