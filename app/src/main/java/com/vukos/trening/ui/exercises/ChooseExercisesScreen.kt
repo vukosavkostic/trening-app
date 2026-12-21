@@ -89,6 +89,8 @@ fun ChooseExercisesScreen(
     onNew: (name: String, muscle: MuscleGroup?, nextNumber: Int) -> Unit,
     onConfirm: (List<String>) -> Unit,
     onBack: () -> Unit,
+    /** Zamena vezbe: dodir na vezbu je odmah bira (jedna vezba, bez donje trake). */
+    single: Boolean = false,
 ) {
     val db = TreningApp.instance.db
     val all by remember { db.exercises().observeAll() }.collectAsStateWithLifecycle(emptyList())
@@ -106,7 +108,10 @@ fun ChooseExercisesScreen(
         mutableStateListOf<String>()
     }
     LaunchedEffect(created) {
-        if (created != null) { if (created !in selected) selected.add(created); query = ""; onCreatedHandled() }
+        if (created != null) {
+            if (single) { onCreatedHandled(); onConfirm(listOf(created)); return@LaunchedEffect }
+            if (created !in selected) selected.add(created); query = ""; onCreatedHandled()
+        }
     }
     val byId = remember(all) { all.associateBy { it.id } }
     val q = query.trim()
@@ -154,7 +159,7 @@ fun ChooseExercisesScreen(
             item {
                 Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("Otkaži", "Cancel"), Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onBack).padding(4.dp), fontSize = 17.sp, color = Ds.sub)
-                    Text(tr("Dodaj vežbe", "Add exercises"), Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink, textAlign = TextAlign.Center)
+                    Text(if (single) tr("Zameni vežbu", "Replace exercise") else tr("Dodaj vežbe", "Add exercises"), Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink, textAlign = TextAlign.Center)
                     Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable { onNew(q, muscle, selected.size + 1) }.padding(4.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Icon(Icons.Filled.Add, null, Modifier.size(17.dp), tint = Ds.aText)
@@ -239,7 +244,7 @@ fun ChooseExercisesScreen(
                     Column(Modifier.fillMaxWidth().padding(top = if (i == 0) 0.dp else 0.dp).clip(shape).background(Ds.s1)) {
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 72.dp).background(if (k >= 0) Ds.s2 else Color.Transparent)
-                                .clickable { if (k >= 0) selected.removeAt(k) else selected.add(e.id) }
+                                .clickable { if (single) onConfirm(listOf(e.id)) else if (k >= 0) selected.removeAt(k) else selected.add(e.id) }
                                 .padding(start = 12.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -252,7 +257,7 @@ fun ChooseExercisesScreen(
                                 }
                                 lastText(e)?.let { com.vukos.trening.ui.common.IconText(Icons.Filled.History, it, Ds.sub, Modifier.padding(top = 3.dp), 13.sp, 12.dp) }
                             }
-                            Box(
+                            if (!single) Box(
                                 Modifier.size(30.dp).clip(CircleShape).background(if (k >= 0) Accent else Color.Transparent)
                                     .then(if (k >= 0) Modifier else Modifier.border(1.5.dp, Ds.faint, CircleShape)),
                                 contentAlignment = Alignment.Center,
@@ -283,7 +288,7 @@ fun ChooseExercisesScreen(
         }
 
         // Donja traka: koliko je izabrano i dugme Dodaj.
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Ds.bg)) {
+        if (!single) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Ds.bg)) {
             HorizontalDivider(thickness = 1.dp, color = Ds.line)
             Row(
                 Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 16.dp),
