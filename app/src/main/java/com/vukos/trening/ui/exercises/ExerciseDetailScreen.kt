@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -79,12 +80,16 @@ fun ExerciseDetailScreen(id: String, onBack: () -> Unit, onOpenWorkout: (String)
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var ask by remember { mutableStateOf(false) }
 
     Scaffold(topBar = {
         TopAppBar(
             title = { Text(ex?.name ?: "", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Nazad", "Back")) } },
             actions = {
+                if (com.vukos.trening.data.CoachStore.enabled) IconButton(onClick = { ask = true }) {
+                    Icon(Icons.Filled.AutoAwesome, tr("Pitaj Coach o ovoj vežbi", "Ask Coach about this exercise"))
+                }
                 if (ex?.isCustom == true) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, tr("Obriši", "Delete")) }
             },
         )
@@ -104,6 +109,9 @@ fun ExerciseDetailScreen(id: String, onBack: () -> Unit, onOpenWorkout: (String)
         }
     }
 
+    if (ask) com.vukos.trening.ui.coach.AskCoachSheet(
+        prefill = tr("Kako da napredujem na vežbi ${ex?.name ?: ""}?", "How do I make progress on ${ex?.name ?: ""}?"),
+    ) { ask = false }
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text(tr("Obrisati vežbu?", "Delete exercise?")) },

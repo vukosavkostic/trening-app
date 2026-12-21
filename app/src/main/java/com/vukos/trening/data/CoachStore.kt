@@ -1,0 +1,197 @@
+package com.vukos.trening.data
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import com.vukos.trening.TreningApp
+import kotlinx.coroutines.flow.first
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+
+/**
+ * Online coach: pamcenje odgovora (nedeljni pregled, saveti posle treninga, beleske na vezbama),
+ * prihvacene izmene plana sa vracanjem, i pozivi modela sa svezim sazetkom iz baze.
+ */
+object CoachStore {
+    private val prefs get() = TreningApp.instance.getSharedPreferences("coach_ai", Context.MODE_PRIVATE)
+    private val db get() = TreningApp.instance.db
+
+    /** Menja se kad se sacuva nesto novo, da bi se ekrani osvezili. */
+    var version by mutableIntStateOf(0)
+        private set
+    private fun bump() { version++ }
+
+    val enabled: Boolean get() = TreningApp.instance.settings.let { it.onlineCoach && it.anthropicKey != null }
+
+    fun online(context: Context = TreningApp.instance): Boolean {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    /* ---------- JSON ---------- */
+
+    private fun changeJson(c: PlanChange?) = c?.let {
+        JSONObject().put("id", it.routineExerciseId).put("sets", it.sets).put("min", it.repsMin).put("max", it.repsMax).put("kg", it.kg ?: JSONObject.NULL)
+    }
+    private fun changeOf(o: JSONObject?) = o?.let {
+        PlanChange(it.getString("id"), it.getInt("sets"), it.getInt("min"), it.getInt("max"), if (it.isNull("kg")) null else it.getDouble("kg"))
+    }
+    private fun tipJson(t: AiTip) = JSONObject().put("title", t.title).put("text", t.text).put("goal", t.goal).put("why", t.why)
+        .put("facts", JSONArray(t.facts.map { JSONObject().put("id", it.id).put("label", it.label).put("value", it.value) }))
+        .put("change", changeJson(t.change) ?: JSONObject.NULL).put("ex", t.exerciseId ?: JSONObject.NULL).put("note", t.note)
+    private fun tipOf(o: JSONObject) = AiTip(
+        o.getString("title"), o.getString("text"), o.optString("goal", "general"), o.getString("why"),
+        o.getJSONArray("facts").let { a -> (0 until a.length()).map { a.getJSONObject(it).let { f -> Fact(f.getString("id"), f.getString("label"), f.getString("value")) } } },
+        changeOf(o.optJSONObject("change")), if (o.isNull("ex")) null else o.getString("ex"), o.optString("note"),
+    )
+
+    /* ---------- Nedeljni pregled ---------- */
+
+    data class Weekly(val week: LocalDate, val review: AiWeekly)
+
+    fun weekly(): Weekly? = runCatching {
+        val o = JSONObject(prefs.getString("weekly", null) ?: return null)
+        val tips = o.getJSONArray("tips").let { a -> (0 until a.length()).map { tipOf(a.getJSONObject(it)) } }
+        Weekly(LocalDate.parse(o.getString("week")), AiWeekly(o.getBoolean("enough"), o.optString("missing"), tips))
+    }.getOrNull()
+
+    private fun saveWeekly(week: LocalDate, r: AiWeekly) {
+        prefs.edit().putString("weekly", JSONObject().put("week", week.toString()).put("enough", r.enoughData).put("missing", r.missing)
+            .put("tips", JSONArray(r.tips.map(::tipJson))).toString()).apply()
+        bump()
+    }
+
+    /** Treba li novi nedeljni pregled: jednom nedeljno (od ponedeljka). */
+    fun weeklyDue(today: LocalDate = LocalDate.now()) = weekly()?.week != TrainingStats.weekStart(today)
+
+    /** Sazetak iz baze; [current] je trening koji se upravo zavrsava. */
+    suspend fun summary(current: Pair<Workout, List<WorkoutSet>>? = null): Triple<CoachSummary, Map<String, Exercise>, (String) -> Double?> {
+        val settings = TreningApp.instance.settings
+        val workouts = db.workouts().observeFinished().first()
+        val sets = db.workouts().observeAllDoneSets().first()
+        val exercises = db.exercises().getAll().associateBy { it.id }
+        val routines = db.routines().observeAll().first()
+        val items = db.routines().observeAllExercises().first()
+        val body = db.body().observeAll().first()
+        val food = db.food().observeRecent().first()
+        val today = LocalDate.now()
+        val local = Coach.weekly(today, workouts, sets, exercises, body, food)
+        val s = CoachAi.summary(today, workouts, sets, exercises, routines, items, body, food, settings.trainingGoal, settings.weeklyGoal, local, current)
+        val finished = workouts.filter { it.finishedAt != null }
+        val lastKg: (String) -> Double? = { exId -> ExerciseStats.sessions(exId, finished, sets).lastOrNull()?.heaviest?.takeIf { it > 0 } }
+        return Triple(s, exercises, lastKg)
+    }
+
+    suspend fun refreshWeekly(): AiWeekly {
+        val (s, ex, lastKg) = summary()
+        val r = CoachAi.parseWeekly(CoachAiClient.call(CoachAi.weeklyPrompt(s), CoachAi.WEEKLY_SCHEMA), s, ex, lastKg)
+        saveWeekly(TrainingStats.weekStart(LocalDate.now()), r)
+        return r
+    }
+
+    /* ---------- Za sledeci put ---------- */
+
+    fun nextTime(workoutId: String): List<AiTip>? = prefs.getString("next_$workoutId", null)?.let { t ->
+        runCatching { JSONArray(t).let { a -> (0 until a.length()).map { tipOf(a.getJSONObject(it)) } } }.getOrNull()
+    }
+
+    suspend fun fetchNextTime(workout: Workout, sets: List<WorkoutSet>): List<AiTip> {
+        val (s, ex, lastKg) = summary(workout to sets)
+        val current = sets.filter { WorkoutMath.isWorking(it) && it.reps != null }.map { it.exerciseId }.toSet()
+        val tips = CoachAi.parseNext(CoachAiClient.call(CoachAi.nextPrompt(s), CoachAi.NEXT_SCHEMA), s, ex, current, lastKg)
+        prefs.edit().putString("next_${workout.id}", JSONArray(tips.map(::tipJson)).toString()).apply()
+        return tips
+    }
+
+    /* ---------- Beleske na vezbama (od coacha, za sledeci put) ---------- */
+
+    fun note(exerciseId: String, currentWorkoutId: String): String? = prefs.getString("note_$exerciseId", null)?.let {
+        runCatching { JSONObject(it) }.getOrNull()?.takeIf { o -> o.getString("from") != currentWorkoutId }?.getString("text")
+    }
+
+    /** Posle cuvanja treninga: beleske za ove vezbe su iskoriscene, nove dolaze iz saveta. */
+    fun saveNotes(workoutId: String, exerciseIds: Collection<String>, tips: List<AiTip>) {
+        val e = prefs.edit()
+        exerciseIds.forEach { id ->
+            val old = prefs.getString("note_$id", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+            if (old != null && old.getString("from") != workoutId) e.remove("note_$id")
+        }
+        tips.filter { it.exerciseId != null && it.note.isNotBlank() }.forEach {
+            e.putString("note_${it.exerciseId}", JSONObject().put("from", workoutId).put("text", it.note).toString())
+        }
+        e.apply()
+        bump()
+    }
+
+    /* ---------- Pitanja ---------- */
+
+    suspend fun ask(question: String): AiAnswer {
+        val (s, ex, lastKg) = summary()
+        return CoachAi.parseAnswer(CoachAiClient.call(CoachAi.askPrompt(s, question), CoachAi.ASK_SCHEMA), s, ex, lastKg)
+    }
+
+    suspend fun questions(): List<String> = CoachAi.suggestedQuestions(summary().first)
+
+    /* ---------- Izmene plana ---------- */
+
+    /** Stanje izmene: null = nije odluceno, "accepted", "declined", "undone". */
+    fun decision(change: PlanChange): String? = prefs.getString("dec_${key(change)}", null)
+    private fun key(c: PlanChange) = "${c.routineExerciseId}_${c.sets}_${c.repsMin}_${c.repsMax}_${c.kg}"
+
+    fun decline(change: PlanChange) { prefs.edit().putString("dec_${key(change)}", "declined").apply(); bump() }
+
+    /** Upisuje izmenu u plan i pamti staru vrednost, da bi mogla da se vrati. */
+    suspend fun accept(change: PlanChange): Boolean {
+        val item = db.routines().getExercise(change.routineExerciseId) ?: return false
+        val r = db.routines().get(item.routineId) ?: return false
+        db.routines().upsertExercises(listOf(item.copy(targetSets = change.sets, repsMin = change.repsMin, repsMax = change.repsMax, targetKg = change.kg)))
+        db.routines().upsert(r.copy(updatedAt = System.currentTimeMillis(), dirty = true))
+        val hist = JSONArray(prefs.getString("history", "[]"))
+        hist.put(JSONObject().put("key", key(change)).put("id", item.id).put("at", System.currentTimeMillis())
+            .put("before", JSONObject().put("sets", item.targetSets).put("min", item.repsMin ?: JSONObject.NULL)
+                .put("max", item.repsMax ?: JSONObject.NULL).put("kg", item.targetKg ?: JSONObject.NULL)))
+        prefs.edit().putString("history", hist.toString()).putString("dec_${key(change)}", "accepted").apply()
+        bump()
+        return true
+    }
+
+    /** Vraca vrednost plana od pre prihvacene izmene. */
+    suspend fun undo(change: PlanChange): Boolean {
+        val hist = JSONArray(prefs.getString("history", "[]"))
+        val entry = (hist.length() - 1 downTo 0).map { hist.getJSONObject(it) }.firstOrNull { it.getString("key") == key(change) } ?: return false
+        val item = db.routines().getExercise(entry.getString("id")) ?: return false
+        val b = entry.getJSONObject("before")
+        db.routines().upsertExercises(listOf(item.copy(
+            targetSets = b.getInt("sets"), repsMin = if (b.isNull("min")) null else b.getInt("min"),
+            repsMax = if (b.isNull("max")) null else b.getInt("max"), targetKg = if (b.isNull("kg")) null else b.getDouble("kg"),
+        )))
+        db.routines().get(item.routineId)?.let { db.routines().upsert(it.copy(updatedAt = System.currentTimeMillis(), dirty = true)) }
+        prefs.edit().putString("dec_${key(change)}", "undone").apply()
+        bump()
+        return true
+    }
+
+    /** Opis stavke plana za prikaz pre i posle: "3 × 8 do 12, 80 kg". */
+    suspend fun describe(change: PlanChange): Triple<String, String, String>? {
+        val item = db.routines().getExercise(change.routineExerciseId) ?: return null
+        val name = db.exercises().get(item.exerciseId)?.name ?: "?"
+        fun line(sets: Int, a: Int?, b: Int?, kg: Double?): String {
+            val reps = when { a == null -> ""; b == null || b == a -> " × $a"; else -> " × $a ${com.vukos.trening.i18n.tr("do", "to")} $b" }
+            val w = kg?.let { ", " + WorkoutMath.fmtKg(it).let { v -> if (com.vukos.trening.i18n.Lang.en) v else v.replace('.', ',') } + " kg" } ?: ""
+            return "$sets$reps$w"
+        }
+        return Triple(name, line(item.targetSets, item.repsMin, item.repsMax, item.targetKg), line(change.sets, change.repsMin, change.repsMax, change.kg))
+    }
+
+    /** Uklanja sve sto je coach zapamtio (kad se online coach iskljuci, ostaje samo istorija izmena). */
+    fun clearCache() {
+        val e = prefs.edit()
+        prefs.all.keys.filter { it == "weekly" || it.startsWith("next_") || it.startsWith("note_") }.forEach { e.remove(it) }
+        e.apply(); bump()
+    }
+}
