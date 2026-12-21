@@ -104,6 +104,12 @@ interface WorkoutDao {
     @Query("SELECT * FROM workout_set WHERE deleted = 0 AND done = 1")
     fun observeAllDoneSets(): Flow<List<WorkoutSet>>
 
+    @Query("SELECT * FROM workout WHERE finishedAt IS NOT NULL AND deleted = 0 ORDER BY startedAt")
+    suspend fun getFinished(): List<Workout>
+
+    @Query("SELECT * FROM workout_set WHERE deleted = 0 AND done = 1")
+    suspend fun getAllDoneSets(): List<WorkoutSet>
+
     /** Uradjeni setovi vezbe iz poslednjeg zavrsenog treninga (osim tekuceg) - kolona "Prethodno". */
     @Query(
         """SELECT s.* FROM workout_set s WHERE s.exerciseId = :exerciseId AND s.deleted = 0 AND s.done = 1
@@ -121,6 +127,9 @@ interface WorkoutDao {
 interface BodyDao {
     @Query("SELECT * FROM body_entry WHERE deleted = 0 ORDER BY epochDay DESC")
     fun observeAll(): Flow<List<BodyEntry>>
+
+    @Query("SELECT * FROM body_entry WHERE deleted = 0")
+    suspend fun getAllEntries(): List<BodyEntry>
 
     @Query("SELECT * FROM body_entry WHERE deleted = 0 AND epochDay BETWEEN :from AND :to")
     suspend fun entriesBetween(from: Long, to: Long): List<BodyEntry>
@@ -160,6 +169,9 @@ interface FoodDao {
 
     @Query("SELECT * FROM food_entry WHERE deleted = 0 AND epochDay = :day ORDER BY createdAt")
     suspend fun getDay(day: Long): List<FoodEntry>
+
+    @Query("SELECT * FROM food_entry WHERE deleted = 0 AND epochDay BETWEEN :from AND :to")
+    suspend fun getRange(from: Long, to: Long): List<FoodEntry>
 
     /** Skorasnji unosi (za "cesto jedes"). */
     @Query("SELECT * FROM food_entry WHERE deleted = 0 ORDER BY createdAt DESC LIMIT 400")

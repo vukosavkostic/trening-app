@@ -15,6 +15,7 @@ Trening is an Android app for logging strength training. You can plan workouts, 
 - **Live workout logging**: weight, reps and set types (warm-up, drop, failure), with your previous results and suggested weights
 - **Flexible workouts**: reorder sets, replace or add exercises mid-workout, and update the plan from what you actually did
 - **Rest timer**: rest countdown between sets; when the rest is over you get a sound and vibration, and a notification if the app is in the background or the screen is locked
+- **Coach**: local, evidence-based tips after each workout and in the journal (rest, progression, plateaus, weekly volume per muscle, recovery, deload, protein), each with a "why" and its sources. Actual rest between sets is recorded
 - **Progress tracking**: charts for weight, estimated 1RM and volume per exercise
 - **Training journal**: calendar of workouts, nutrition log and weekly insights
 - **Body tracking**: body weight trend and encrypted progress photos that stay on the device

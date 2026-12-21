@@ -7,6 +7,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.automirrored.outlined.Assignment
 
@@ -261,7 +262,7 @@ fun ActiveWorkoutScreen(
         if (summary) {
             SummaryContent(
                 name = planName, elapsedSec = elapsedSec, sets = sets, byId = byId, workoutId = workoutId,
-                startedAt = workout?.startedAt ?: now, planUpdate = planUpdate, updatePlan = updatePlan,
+                startedAt = workout?.startedAt ?: now, routineId = workout?.routineId, planUpdate = planUpdate, updatePlan = updatePlan,
                 onTogglePlan = { updatePlan = !updatePlan }, onClose = { summary = false },
                 onSave = {
                     val upd = planUpdate.takeIf { updatePlan }
@@ -331,7 +332,7 @@ fun ActiveWorkoutScreen(
                             curSets, curPrev, curTarget, curEx?.trackType ?: com.vukos.trening.data.TrackType.WEIGHT,
                             onUpdate = { s -> scope.launch { WorkoutRepo.updateSet(s) } },
                             onDelete = { s -> scope.launch { WorkoutRepo.deleteSet(s) } },
-                            onChecked = { RestTimer.start() },
+                            onChecked = { s -> scope.launch { WorkoutRepo.checkSet(s) }; RestTimer.start() },
                             onAddSet = { scope.launch { WorkoutRepo.addSet(workoutId, curSets.first().exerciseId, curPos) } },
                             onMove = { s, to -> scope.launch { WorkoutRepo.moveSet(s, to) } },
                         )
@@ -521,7 +522,7 @@ private val RowStride = 54.dp
 @Composable
 private fun SetTable(
     sets: List<WorkoutSet>, previous: List<WorkoutSet>, target: RoutineExercise?, track: String,
-    onUpdate: (WorkoutSet) -> Unit, onDelete: (WorkoutSet) -> Unit, onChecked: () -> Unit, onAddSet: () -> Unit,
+    onUpdate: (WorkoutSet) -> Unit, onDelete: (WorkoutSet) -> Unit, onChecked: (WorkoutSet) -> Unit, onAddSet: () -> Unit,
     onMove: (WorkoutSet, Int) -> Unit,
 ) {
     val withKg = track == com.vukos.trening.data.TrackType.WEIGHT
@@ -611,7 +612,7 @@ private fun SetRow(
     track: String,
     onUpdate: (WorkoutSet) -> Unit,
     onDelete: (WorkoutSet) -> Unit,
-    onChecked: () -> Unit,
+    onChecked: (WorkoutSet) -> Unit,
     modifier: Modifier = Modifier,
     handle: Modifier = Modifier,
     onMoveUp: (() -> Unit)? = null,
@@ -683,15 +684,14 @@ private fun SetRow(
                     .then(if (set.done) Modifier else Modifier.border(1.5.dp, Ds.faint, CircleShape))
                     .clickable {
                         focus.clearFocus()   // tastatura se sklanja kad se set stiklira
-                        if (set.done) onUpdate(set.copy(weightKg = WorkoutMath.parseKg(kg), reps = WorkoutMath.parseReps(reps), done = false))
+                        if (set.done) onUpdate(set.copy(weightKg = WorkoutMath.parseKg(kg), reps = WorkoutMath.parseReps(reps), done = false, doneAt = null, restSec = null))
                         else {
                             // Prazno polje = prihvata se predlog (prethodno / cilj).
                             val k = if (withKg) WorkoutMath.parseKg(kg) ?: hintKg else null
                             val r = WorkoutMath.parseReps(reps) ?: hintReps
                             if (r != null) {
                                 kg = WorkoutMath.fmtKg(k); reps = r.toString()
-                                onUpdate(set.copy(weightKg = k, reps = r, done = true))
-                                onChecked()
+                                onChecked(set.copy(weightKg = k, reps = r))
                             }
                         }
                     },
@@ -866,7 +866,7 @@ fun RestDefaultSheet(onPick: (Int) -> Unit) {
 @Composable
 private fun SummaryContent(
     name: String, elapsedSec: Long, sets: List<WorkoutSet>, byId: Map<String, Exercise>, workoutId: String, startedAt: Long,
-    planUpdate: PlanUpdate?, updatePlan: Boolean, onTogglePlan: () -> Unit, onClose: () -> Unit, onSave: () -> Unit, onDiscard: () -> Unit,
+    routineId: String?, planUpdate: PlanUpdate?, updatePlan: Boolean, onTogglePlan: () -> Unit, onClose: () -> Unit, onSave: () -> Unit, onDiscard: () -> Unit,
 ) {
     val db = TreningApp.instance.db
     val allWorkouts by remember { db.workouts().observeFinished() }.collectAsStateWithLifecycle(emptyList())
@@ -913,6 +913,9 @@ private fun SummaryContent(
             FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 com.vukos.trening.ui.common.IconText(Icons.Outlined.CalendarToday, today.srLong().replaceFirstChar { it.uppercase() }, Ds.sub, fontSize = 15.sp)
                 com.vukos.trening.ui.common.IconText(Icons.Filled.Schedule, "${(elapsedSec / 60).coerceAtLeast(1)} min", Ds.sub, fontSize = 15.sp)
+                com.vukos.trening.data.Coach.typicalRest(logged)?.let { r ->
+                    com.vukos.trening.ui.common.IconText(Icons.Filled.Timer, tr("pauza ~${com.vukos.trening.data.Coach.fmtRest(r)}", "rest ~${com.vukos.trening.data.Coach.fmtRest(r)}"), Ds.sub, fontSize = 15.sp)
+                }
             }
         }
         pr?.let { hit ->
@@ -962,6 +965,10 @@ private fun SummaryContent(
                 }
             }
         }
+        if (done > 0) com.vukos.trening.ui.coach.CoachTips(
+            focus = com.vukos.trening.data.Workout(id = workoutId, name = name, startedAt = startedAt, finishedAt = System.currentTimeMillis(), routineId = routineId),
+            focusSets = logged, max = 3,
+        )
         if (done > 0 && planUpdate != null) run {
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Ds.s1).clickable(onClick = onTogglePlan).padding(horizontal = 18.dp, vertical = 16.dp),

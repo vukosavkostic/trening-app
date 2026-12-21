@@ -1,5 +1,7 @@
 # AI coach – koncept
 
+> Lokalna pravila (sloj A) i čuvanje pauze su urađeni u v0.24 – vidi [AI_COACH_ISTRAZIVANJE.md](AI_COACH_ISTRAZIVANJE.md).
+
 Kratko: **da, moguće je**, i aplikacija već ima skoro sve podatke koji su potrebni. Ovo je predlog kako bi radilo, bez koda.
 
 ## 1. Šta coach vidi (podaci koji već postoje)
