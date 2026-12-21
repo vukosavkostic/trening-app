@@ -13,6 +13,15 @@ Razlika od lokalnog coacha: lokalna pravila vide jednu stvar odjednom (pauza, se
 3. Da redovno treniraš, i posle pauze.
 4. Da svaki predlog bude kratak, jasan i proverljiv.
 
+## Cilj treninga
+
+U Podešavanjima biraš cilj: **Snaga**, **Mišići**, **Skidanje kilaže** ili **Sve tri**. Podrazumevano je Sve tri.
+
+- **Snaga:** manje ponavljanja (3 do 6), duže pauze (3 min), napredak se meri procenjenim 1RM.
+- **Mišići:** 6 do 12 ponavljanja, 10 do 20 setova po mišiću nedeljno, pauze 2 do 3 min.
+- **Skidanje kilaže:** čuvanje težina na treningu, proteini 1,6 g po kg, gubitak do 1% kilaže nedeljno.
+- **Sve tri:** coach daje uravnotežene predloge i kod svakog kaže na koji cilj se odnosi.
+
 ## Na osnovu čega radi
 
 Sažetak koji aplikacija napravi na telefonu, za poslednjih 8 do 12 nedelja:
@@ -23,7 +32,7 @@ Sažetak koji aplikacija napravi na telefonu, za poslednjih 8 do 12 nedelja:
 - koliko često treniraš i nedeljni cilj
 - kilaža i njen trend
 - kalorije i proteini, ako ih unosiš
-- tvoji ciljevi (snaga, mišići, skidanje kilaže) i oprema koju imaš
+- tvoj cilj (vidi Cilj treninga ispod) i oprema koju imaš
 - šta su lokalna pravila već predložila
 
 Ne šalje se: slike tela, ime, mejl, Notion podaci, beleške.
@@ -67,17 +76,15 @@ Ne radi u pozadini stalno, da ne troši bateriju, internet i novac.
 - Online coach je isključen dok ga ti ne uključiš u Podešavanjima.
 - Pre prvog slanja prikaže tačno šta se šalje.
 - Podaci se šalju samo Anthropic API-ju, preko šifrovane veze.
-- Napomena: najnoviji model (Claude Opus 5.6) zahteva da Anthropic čuva zahteve 30 dana. Ako to ne želiš, može se koristiti starija verzija koja to ne zahteva.
+- Anthropic čuva poslate zahteve prema svojim uslovima za API. Pre uključivanja aplikacija prikaže link ka tim uslovima.
 
 ## Tehnički predlog
 
-- **Model:** Claude Opus 5.6 (`claude-opus-5-6`), sa podesivim nivoom razmišljanja (effort). Za pitanja i nedeljni pregled dovoljan je srednji nivo. Jeftiniji model (Haiku) je opcija ako cena bude problem, ali to je tvoja odluka.
+- **Model:** Claude Haiku 5.5 (`claude-haiku-5-5`). Najjeftiniji je od trenutnih modela (0,10 $ za milion ulaznih i 0,50 $ za milion izlaznih tokena), a dovoljno dobar za ovaj posao: podaci su mali i već sređeni na telefonu, a pravila i provere rade lokalno. Nivo razmišljanja (effort) je srednji. Ako se pokaže da saveti nisu dovoljno dobri, sledeći korak je Sonnet 5.6, oko 20 puta skuplji.
 - **Odgovor u tačnom obliku:** model vraća predloge kao strukturisan JSON po šemi (structured outputs), tako da aplikacija može da proveri svaki broj i da ponudi dugme Prihvati samo za ispravne izmene.
 - **Izmene plana kao alat:** model dobija alat „predloži izmenu plana" sa tačnim poljima (vežba, težina, setovi, raspon). Aplikacija proverava predlog i pita tebe pre upisa.
-- **Ključ za API:** ne sme da bude u APK-u. Dve opcije:
-  1. Ti uneseš svoj Anthropic ključ, a on se čuva šifrovan u Android Keystore, isto kao Notion token sada. Najjednostavnije za ličnu aplikaciju.
-  2. Mali server posrednik koji drži ključ. Potreban ako aplikaciju koristi više ljudi.
-- **Troškovi:** jedan poziv posle treninga i jedan nedeljno. Sažetak je mali, pa je cena po pozivu niska. Aplikacija prikazuje potrošnju u Podešavanjima.
+- **Ključ za API:** zalepiš svoj Anthropic ključ u Podešavanjima. Čuva se šifrovan u Android Keystore, isto kao Notion token, nikad u APK-u. Može da se ukloni jednim dugmetom. Aplikacija poziva Anthropic API direktno, bez servera.
+- **Troškovi:** jedan poziv posle treninga i jedan nedeljno. Jedan poziv je oko 5.000 ulaznih i do 2.000 izlaznih tokena, što je oko 0,2 centa. Za 4 treninga nedeljno to je manje od 5 centi mesečno. Aplikacija prikazuje potrošnju u Podešavanjima.
 
 ## Faze
 
@@ -86,8 +93,8 @@ Ne radi u pozadini stalno, da ne troši bateriju, internet i novac.
 3. Predlozi izmena plana sa Prihvati i Odbij.
 4. Pitanja coachu.
 
-## Otvorena pitanja za tebe
+## Odluke
 
-- Da li koristiš svoj Anthropic ključ ili želiš server posrednik?
-- Da li je u redu da Anthropic čuva zahteve 30 dana zbog najnovijeg modela?
-- Koji su ti glavni ciljevi: snaga, mišići ili skidanje kilaže?
+- Ključ: tvoj Anthropic ključ, zalepljen u aplikaciju.
+- Model: najjeftiniji koji je dovoljno dobar, Claude Haiku 5.5.
+- Cilj: bira se u Podešavanjima (vidi Cilj treninga).
