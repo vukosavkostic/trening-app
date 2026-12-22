@@ -410,7 +410,7 @@ fun SettingsScreen(
             DsRow("Notion", if (settings.notionConfigured) tr("Povezano", "Connected") else tr("Nije povezano", "Not connected"), onClick = onNotion)
             DsRow(
                 tr("Rezervna kopija", "Backup"),
-                if (backupAt == 0L) tr("Nikad", "Never") else java.time.Instant.ofEpochMilli(backupAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate().srRelative(),
+                if (backupAt == 0L) tr("Nikad", "Never") else java.time.Instant.ofEpochMilli(backupAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate().srRelative().replaceFirstChar { it.uppercase() },
                 divider = false, onClick = onBackup,
             )
         }
