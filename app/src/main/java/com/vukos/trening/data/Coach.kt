@@ -241,7 +241,7 @@ object Coach {
         val cur = TrainingStats.weekStart(today)
         val weeks = (1..12).map { cur.minusWeeks(it.toLong()) }
         val setsByWeek = working.groupBy { TrainingStats.weekStart(dateOf.getValue(it.workoutId)) }.mapValues { it.value.size }
-        val countByWeek = dateOf.values.groupingBy { TrainingStats.weekStart(it) }.eachCount()
+        val countByWeek = dateOf.values.distinct().groupingBy { TrainingStats.weekStart(it) }.eachCount()
         val volumes = weeks.mapNotNull { setsByWeek[it] }.sorted()
         if (volumes.isEmpty()) return null
         val median = volumes[volumes.size / 2]

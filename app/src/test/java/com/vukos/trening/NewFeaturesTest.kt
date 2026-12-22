@@ -85,6 +85,16 @@ class NewFeaturesTest {
         assertEquals(listOf(1, 3, 3, 2), weeks.map { it.second })
     }
 
+    @Test fun sameDayWorkoutsCountOnceForGoal() {
+        val today = LocalDate.of(2026, 12, 23)
+        val d = LocalDate.of(2026, 12, 22)
+        // Core i Push istog dana, pa jos jedan trening: 2 dana, ne 3 treninga.
+        val dates = listOf(d, d, LocalDate.of(2026, 12, 21))
+        assertEquals(2, TrainingStats.weeklyCounts(dates, today, 1).single().second)
+        assertEquals(0, TrainingStats.streak(dates, 3, today))
+        assertEquals(1, TrainingStats.streak(dates, 2, today))
+    }
+
     @Test fun muscleSetsCountsWorkingSetsOnly() {
         val w = Workout(id = "w", name = "A", startedAt = 0, finishedAt = 1000)
         val sets = listOf(set(1, 40.0, 10, SetType.WARMUP), set(2, 80.0, 8), set(3, 80.0, 8), set(1, 20.0, 10, ex = "x", pos = 1))

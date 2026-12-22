@@ -476,18 +476,20 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
 
 /** Stanje online coacha na Coach ekranu. Vraca true ako online saveti zamenjuju lokalne. */
 @Composable
-fun OnlineCoachSection(localCount: Int, onInfo: (CoachTip) -> Unit, onAsk: () -> Unit): Boolean {
+/** [refresh] raste kad korisnik dodirne Osvezi: novi zahtev odmah, bez cekanja ponedeljka. */
+fun OnlineCoachSection(localCount: Int, refresh: Int, onInfo: (CoachTip) -> Unit, onAsk: () -> Unit): Boolean {
     if (!CoachStore.enabled) return false
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    val online = remember { CoachStore.online() }
+    val online = remember(refresh) { CoachStore.online() }
     val cached = remember(CoachStore.version, com.vukos.trening.i18n.Lang.code) { CoachStore.weekly() }
     var summary by remember { mutableStateOf<com.vukos.trening.data.CoachSummary?>(null) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(refresh) {
         summary = CoachStore.summary().first
         val enough = (summary?.historyDays ?: 0) >= CoachAi.MIN_DAYS
-        if (enough && online && CoachStore.weeklyDue() && !CoachAiClient.limitReached()) {
+        failed = false
+        if (enough && online && (refresh > 0 || CoachStore.weeklyDue()) && !CoachAiClient.limitReached()) {
             loading = true
             failed = runCatching { CoachStore.refreshWeekly() }.isFailure
             loading = false
@@ -514,9 +516,10 @@ fun OnlineCoachSection(localCount: Int, onInfo: (CoachTip) -> Unit, onAsk: () ->
                 Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp), tint = Ds.aText)
                 Text(tr("Coach čita ${CoachAi.WEEKS} nedelja", "Coach is reading ${CoachAi.WEEKS} weeks"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
             }
-            !online && cached == null -> OfflineLine(tr("Bez interneta, saveti sa ovog telefona", "Offline, showing tips from this phone"))
-            failed && cached == null -> OfflineLine(tr("Online coach nije odgovorio, saveti sa ovog telefona", "The online coach did not answer, showing tips from this phone"))
-            CoachAiClient.limitReached() && cached == null -> OfflineLine(tr("Mesečni limit je potrošen, saveti sa ovog telefona", "Monthly limit used up, showing tips from this phone"))
+            !online && (cached == null || refresh > 0) -> OfflineLine(tr("Bez interneta, saveti sa ovog telefona", "Offline, showing tips from this phone"))
+            failed -> OfflineLine(if (cached != null) tr("Coach nije odgovorio, ovo su saveti od ranije", "Coach did not answer, these are earlier tips")
+                else tr("Online coach nije odgovorio, saveti sa ovog telefona", "The online coach did not answer, showing tips from this phone"))
+            CoachAiClient.limitReached() && (cached == null || refresh > 0) -> OfflineLine(tr("Mesečni limit je potrošen, saveti sa ovog telefona", "Monthly limit used up, showing tips from this phone"))
         }
         val tips = cached?.review?.tips.orEmpty()
         if (!loading && cached != null && !cached.review.enoughData && cached.review.missing.isNotBlank())
