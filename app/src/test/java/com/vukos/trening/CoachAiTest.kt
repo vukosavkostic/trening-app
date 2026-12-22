@@ -24,7 +24,7 @@ class CoachAiTest {
     private val item = RoutineExercise(id = "ri", routineId = "r", exerciseId = "bench", position = 0, targetSets = 3, repsMin = 8, repsMax = 12, targetKg = 80.0)
 
     private fun at(d: LocalDate) = d.atTime(18, 0).toInstant(zone).toEpochMilli()
-    private val workouts = (0..5).map { Workout(id = "w$it", name = "Push", startedAt = at(today.minusDays(it * 7L)), finishedAt = at(today.minusDays(it * 7L)) + 3_600_000) }
+    private val workouts = (0..5).map { Workout(id = "w$it", routineId = "r", name = "Push", startedAt = at(today.minusDays(it * 7L)), finishedAt = at(today.minusDays(it * 7L)) + 3_600_000) }
     private val sets = workouts.flatMap { w -> (1..3).map { WorkoutSet(workoutId = w.id, exerciseId = "bench", exercisePosition = 0, setIndex = it, weightKg = 80.0, reps = 10, done = true) } }
 
     private fun summary() = CoachAi.summary(today, workouts, sets, ex, listOf(routine), listOf(item), emptyList(), emptyList(), "muscle", 3, emptyList(), zone = zone)
