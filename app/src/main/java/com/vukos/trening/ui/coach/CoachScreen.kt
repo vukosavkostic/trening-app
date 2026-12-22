@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.Layers
@@ -103,18 +104,25 @@ fun CoachScreen(onBack: () -> Unit) {
     val tips = rememberWeeklyTips()
     var info by remember { mutableStateOf<CoachTip?>(null) }
     var ask by remember { mutableStateOf(false) }
+    var refresh by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     Column(
         Modifier.fillMaxSize().background(Ds.bg).statusBarsPadding().verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(Ds.s1).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.ChevronLeft, tr("Nazad", "Back"), Modifier.size(20.dp), tint = Ds.ink)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(Ds.s1).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.ChevronLeft, tr("Nazad", "Back"), Modifier.size(20.dp), tint = Ds.ink)
+            }
+            // Osvezi: coach ponovo cita podatke i daje nove savete (jedan zahtev).
+            if (com.vukos.trening.data.CoachStore.enabled) Box(
+                Modifier.size(40.dp).clip(CircleShape).background(Ds.s1).clickable { refresh++ }, contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Filled.Refresh, tr("Osveži savete", "Refresh tips"), Modifier.size(18.dp), tint = Ds.ink) }
         }
         Text("Coach", Modifier.padding(top = 8.dp, bottom = 4.dp), fontSize = 34.sp, fontWeight = FontWeight.Bold,
             letterSpacing = (-0.68).sp, color = Ds.ink)
         // Online saveti (kad su ukljuceni i stigli) zamenjuju lokalne, da isti savet ne bude dva puta.
-        val aiShown = OnlineCoachSection(tips.size, onInfo = { info = it }, onAsk = { ask = true })
+        val aiShown = OnlineCoachSection(tips.size, refresh, onInfo = { info = it }, onAsk = { ask = true })
         if (!aiShown) LocalTips(tips) { info = it }
     }
     info?.let { TipInfoSheet(it) { info = null } }
