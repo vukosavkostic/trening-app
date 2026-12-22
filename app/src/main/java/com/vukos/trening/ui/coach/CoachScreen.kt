@@ -179,7 +179,8 @@ fun TipInfoSheet(tip: CoachTip, onDismiss: () -> Unit) {
                 Modifier.padding(top = 20.dp), fontSize = 13.sp, color = Ds.sub)
             sources.forEach { Text(it, Modifier.padding(top = 4.dp), fontSize = 13.sp, lineHeight = 19.sp, color = Ds.sub) }
             // Saveti online coacha: uobicajena napomena za AI.
-            if (tip.id == "ai") Text(AI_NOTE, Modifier.padding(top = 18.dp), fontSize = 12.sp, lineHeight = 17.sp, color = Ds.faint)
+            if (tip.id == "ai") Text(AI_NOTE, Modifier.fillMaxWidth().padding(top = 18.dp), fontSize = 12.sp, lineHeight = 17.sp, color = Ds.faint,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }
