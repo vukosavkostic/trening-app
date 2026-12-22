@@ -76,6 +76,9 @@ import kotlinx.coroutines.launch
 
 /* ---------- Zajednicki delovi ---------- */
 
+/** Uobicajena napomena uz savete i odgovore online coacha. */
+val AI_NOTE: String get() = tr("AI može da pogreši. Proveri važne savete.", "AI can make mistakes. Check important advice.")
+
 @Composable
 private fun BackTitle(title: String, onBack: () -> Unit) {
     Box(Modifier.size(40.dp).clip(CircleShape).background(Ds.s1).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
@@ -447,6 +450,7 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
                     a.newPlan?.let { NewPlanCard(it, Modifier.padding(top = 10.dp)) }
                 }
             }
+            if (qa.any { it.second != null }) Text(AI_NOTE, fontSize = 12.sp, color = Ds.faint)
             if (qa.isEmpty() && suggestions.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 suggestions.forEach { s ->
                     Text(s, Modifier.clip(RoundedCornerShape(16.dp)).background(Ds.s1).clickable { send(s) }.padding(horizontal = 12.dp, vertical = 8.dp),

@@ -92,7 +92,6 @@ object CoachAi {
         val known = if (a == null) emptyList() else (0 until a.length()).mapNotNull { SOURCES[a.optString(it)]?.second }
         val b = o.optJSONArray("other_sources")
         val other = if (b == null) emptyList() else (0 until b.length()).map { cleanText(b.optString(it)).take(160) }.filter { it.length > 5 }.take(3)
-            .map { it + tr(" (navodi coach, nije provereno)", " (cited by Coach, not checked)") }
         return (known + other).distinct()
     }
 

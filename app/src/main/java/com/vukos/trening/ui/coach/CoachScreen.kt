@@ -174,8 +174,12 @@ fun TipInfoSheet(tip: CoachTip, onDismiss: () -> Unit) {
             Text(tip.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.44).sp, color = Ds.ink,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(tip.why, Modifier.padding(top = 12.dp), fontSize = 15.sp, lineHeight = 22.sp, color = Ds.ink)
-            Text(tr("Izvor", "Source"), Modifier.padding(top = 20.dp), fontSize = 13.sp, color = Ds.sub)
-            Text(tip.source, Modifier.padding(top = 4.dp), fontSize = 13.sp, lineHeight = 19.sp, color = Ds.sub)
+            val sources = tip.source.split("; ").filter { it.isNotBlank() }
+            if (sources.isNotEmpty()) Text(if (sources.size > 1) tr("Izvori", "Sources") else tr("Izvor", "Source"),
+                Modifier.padding(top = 20.dp), fontSize = 13.sp, color = Ds.sub)
+            sources.forEach { Text(it, Modifier.padding(top = 4.dp), fontSize = 13.sp, lineHeight = 19.sp, color = Ds.sub) }
+            // Saveti online coacha: uobicajena napomena za AI.
+            if (tip.id == "ai") Text(AI_NOTE, Modifier.padding(top = 18.dp), fontSize = 12.sp, lineHeight = 17.sp, color = Ds.faint)
         }
     }
 }
