@@ -44,24 +44,28 @@ object CoachStore {
     private fun tipJson(t: AiTip) = JSONObject().put("title", t.title).put("text", t.text).put("goal", t.goal).put("why", t.why)
         .put("facts", JSONArray(t.facts.map { JSONObject().put("id", it.id).put("label", it.label).put("value", it.value) }))
         .put("change", changeJson(t.change) ?: JSONObject.NULL).put("ex", t.exerciseId ?: JSONObject.NULL).put("note", t.note)
+        .put("sources", JSONArray(t.sources))
     private fun tipOf(o: JSONObject) = AiTip(
         o.getString("title"), o.getString("text"), o.optString("goal", "general"), o.getString("why"),
         o.getJSONArray("facts").let { a -> (0 until a.length()).map { a.getJSONObject(it).let { f -> Fact(f.getString("id"), f.getString("label"), f.getString("value")) } } },
         changeOf(o.optJSONObject("change")), if (o.isNull("ex")) null else o.getString("ex"), o.optString("note"),
+        o.optJSONArray("sources")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
     )
 
     /* ---------- Nedeljni pregled ---------- */
 
-    data class Weekly(val week: LocalDate, val review: AiWeekly)
+    data class Weekly(val week: LocalDate, val review: AiWeekly, val lang: String)
+
+    private val lang get() = com.vukos.trening.i18n.Lang.code
 
     fun weekly(): Weekly? = runCatching {
         val o = JSONObject(prefs.getString("weekly", null) ?: return null)
         val tips = o.getJSONArray("tips").let { a -> (0 until a.length()).map { tipOf(a.getJSONObject(it)) } }
-        Weekly(LocalDate.parse(o.getString("week")), AiWeekly(o.getBoolean("enough"), o.optString("missing"), tips))
-    }.getOrNull()
+        Weekly(LocalDate.parse(o.getString("week")), AiWeekly(o.getBoolean("enough"), o.optString("missing"), tips), o.optString("lang", "sr"))
+    }.getOrNull()?.takeIf { it.lang == lang }
 
     private fun saveWeekly(week: LocalDate, r: AiWeekly) {
-        prefs.edit().putString("weekly", JSONObject().put("week", week.toString()).put("enough", r.enoughData).put("missing", r.missing)
+        prefs.edit().putString("weekly", JSONObject().put("week", week.toString()).put("lang", lang).put("enough", r.enoughData).put("missing", r.missing)
             .put("tips", JSONArray(r.tips.map(::tipJson))).toString()).apply()
         bump()
     }
@@ -70,7 +74,7 @@ object CoachStore {
     fun weeklyDue(today: LocalDate = LocalDate.now()) = weekly()?.week != TrainingStats.weekStart(today)
 
     /** Sazetak iz baze; [current] je trening koji se upravo zavrsava. */
-    suspend fun summary(current: Pair<Workout, List<WorkoutSet>>? = null): Triple<CoachSummary, Map<String, Exercise>, (String) -> Double?> {
+    suspend fun summary(current: Pair<Workout, List<WorkoutSet>>? = null, withCatalog: Boolean = false): Triple<CoachSummary, Map<String, Exercise>, (String) -> Double?> {
         val settings = TreningApp.instance.settings
         val workouts = db.workouts().observeFinished().first()
         val sets = db.workouts().observeAllDoneSets().first()
@@ -81,7 +85,8 @@ object CoachStore {
         val food = db.food().observeRecent().first()
         val today = LocalDate.now()
         val local = Coach.weekly(today, workouts, sets, exercises, body, food)
-        val s = CoachAi.summary(today, workouts, sets, exercises, routines, items, body, food, settings.trainingGoal, settings.weeklyGoal, local, current)
+        val s = CoachAi.summary(today, workouts, sets, exercises, routines, items, body, food, settings.trainingGoal, settings.weeklyGoal, local, current,
+            catalog = if (withCatalog) exercises.values else emptyList())
         val finished = workouts.filter { it.finishedAt != null }
         val lastKg: (String) -> Double? = { exId -> ExerciseStats.sessions(exId, finished, sets).lastOrNull()?.heaviest?.takeIf { it > 0 } }
         return Triple(s, exercises, lastKg)
@@ -96,7 +101,7 @@ object CoachStore {
 
     /* ---------- Za sledeci put ---------- */
 
-    fun nextTime(workoutId: String): List<AiTip>? = prefs.getString("next_$workoutId", null)?.let { t ->
+    fun nextTime(workoutId: String): List<AiTip>? = prefs.getString("next_${workoutId}_$lang", null)?.let { t ->
         runCatching { JSONArray(t).let { a -> (0 until a.length()).map { tipOf(a.getJSONObject(it)) } } }.getOrNull()
     }
 
@@ -104,7 +109,7 @@ object CoachStore {
         val (s, ex, lastKg) = summary(workout to sets)
         val current = sets.filter { WorkoutMath.isWorking(it) && it.reps != null }.map { it.exerciseId }.toSet()
         val tips = CoachAi.parseNext(CoachAiClient.call(CoachAi.nextPrompt(s), CoachAi.NEXT_SCHEMA), s, ex, current, lastKg)
-        prefs.edit().putString("next_${workout.id}", JSONArray(tips.map(::tipJson)).toString()).apply()
+        prefs.edit().putString("next_${workout.id}_$lang", JSONArray(tips.map(::tipJson)).toString()).apply()
         return tips
     }
 
@@ -131,7 +136,7 @@ object CoachStore {
     /* ---------- Pitanja ---------- */
 
     suspend fun ask(question: String): AiAnswer {
-        val (s, ex, lastKg) = summary()
+        val (s, ex, lastKg) = summary(withCatalog = true)
         return CoachAi.parseAnswer(CoachAiClient.call(CoachAi.askPrompt(s, question), CoachAi.ASK_SCHEMA), s, ex, lastKg)
     }
 
@@ -174,6 +179,35 @@ object CoachStore {
         prefs.edit().putString("dec_${key(change)}", "undone").apply()
         bump()
         return true
+    }
+
+    /* ---------- Nov plan od coacha ---------- */
+
+    private fun planKey(p: NewPlan) = "plan_" + (p.name + p.items.joinToString { "${it.exerciseId}${it.sets}${it.repsMin}${it.repsMax}" }).hashCode()
+
+    /** Id plana koji je dodat iz ovog predloga, ili null. */
+    fun addedPlan(p: NewPlan): String? = prefs.getString(planKey(p), null)?.takeIf { it != "declined" }
+    fun planDeclined(p: NewPlan) = prefs.getString(planKey(p), null) == "declined"
+    fun declinePlan(p: NewPlan) { prefs.edit().putString(planKey(p), "declined").apply(); bump() }
+
+    /** Dodaje plan na kraj "Moji planovi" (i u rotaciju), sa vezbama iz predloga. */
+    suspend fun addPlan(p: NewPlan): String {
+        val order = (db.routines().observeAll().first().maxOfOrNull { it.sortOrder } ?: -1) + 1
+        val r = Routine(name = p.name, sortOrder = order, notes = com.vukos.trening.i18n.tr("Predlog coacha", "Suggested by Coach"))
+        db.routines().upsert(r)
+        db.routines().upsertExercises(p.items.mapIndexed { i, it ->
+            RoutineExercise(routineId = r.id, exerciseId = it.exerciseId, position = i, targetSets = it.sets, repsMin = it.repsMin, repsMax = it.repsMax)
+        })
+        prefs.edit().putString(planKey(p), r.id).apply()
+        bump()
+        return r.id
+    }
+
+    /** Uklanja plan dodat iz predloga. */
+    suspend fun removePlan(p: NewPlan) {
+        addedPlan(p)?.let { db.routines().softDelete(it) }
+        prefs.edit().remove(planKey(p)).apply()
+        bump()
     }
 
     /** Opis stavke plana za prikaz pre i posle: "3 × 8 do 12, 80 kg". */

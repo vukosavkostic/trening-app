@@ -172,7 +172,7 @@ fun RoutinesScreen(
                             Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(if (i < thisWeek) Accent else Ds.s3))
                         }
                     }
-                    val aiCount = remember(com.vukos.trening.data.CoachStore.version) {
+                    val aiCount = remember(com.vukos.trening.data.CoachStore.version, com.vukos.trening.i18n.Lang.code) {
                         com.vukos.trening.data.CoachStore.weekly()?.review?.tips?.size?.takeIf { com.vukos.trening.data.CoachStore.enabled && it > 0 }
                     }
                     com.vukos.trening.ui.coach.CoachLine(aiCount ?: coachTips.size, onOpenCoach)

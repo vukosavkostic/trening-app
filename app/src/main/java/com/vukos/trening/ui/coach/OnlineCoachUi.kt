@@ -76,6 +76,9 @@ import kotlinx.coroutines.launch
 
 /* ---------- Zajednicki delovi ---------- */
 
+/** Uobicajena napomena uz savete i odgovore online coacha. */
+val AI_NOTE: String get() = tr("AI može da pogreši. Proveri važne savete.", "AI can make mistakes. Check important advice.")
+
 @Composable
 private fun BackTitle(title: String, onBack: () -> Unit) {
     Box(Modifier.size(40.dp).clip(CircleShape).background(Ds.s1).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
@@ -344,7 +347,8 @@ fun PlanChangeCard(change: PlanChange, modifier: Modifier = Modifier) {
 }
 
 /** Razlog saveta online coacha za list sa razlogom i izvorom. */
-fun tipInfo(t: AiTip) = CoachTip("ai", t.title, t.text, t.why, tr("Online coach (Claude), iz tvojih podataka", "Online coach (Claude), from your data"))
+fun tipInfo(t: AiTip) = CoachTip("ai", t.title, t.text, t.why,
+    t.sources.joinToString("; ").ifBlank { tr("Online coach (Claude), iz tvojih podataka", "Online coach (Claude), from your data") })
 
 /** Savet online coacha sa podacima na kojima je zasnovan; prvi je veliki. */
 @Composable
@@ -366,6 +370,37 @@ fun AiTipCard(tip: AiTip, big: Boolean, onInfo: (CoachTip) -> Unit) {
             fontSize = 12.sp, color = Ds.aOn)
         EvidenceRows(tip.facts, Modifier.padding(top = 10.dp, end = 12.dp))
         tip.change?.let { PlanChangeCard(it, Modifier.padding(top = 10.dp, end = 12.dp)) }
+    }
+}
+
+/** Predlog novog plana: vezbe sa setovima, pa Odbij / Dodaj plan (posle dodavanja: Ukloni). */
+@Composable
+fun NewPlanCard(plan: com.vukos.trening.data.NewPlan, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    val db = TreningApp.instance.db
+    var names by remember(plan) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    LaunchedEffect(plan) { names = plan.items.associate { it.exerciseId to (db.exercises().get(it.exerciseId)?.name ?: "?") } }
+    val added = remember(plan, CoachStore.version) { CoachStore.addedPlan(plan) }
+    val declined = remember(plan, CoachStore.version) { CoachStore.planDeclined(plan) }
+    if (declined) return
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ds.s2).padding(14.dp)) {
+        com.vukos.trening.ui.common.Kicker(tr("Nov plan", "New plan"), Ds.aText)
+        Text(plan.name, Modifier.padding(top = 4.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ds.ink)
+        plan.items.forEach { item ->
+            val reps = if (item.repsMax == item.repsMin) "${item.repsMin}" else tr("${item.repsMin} do ${item.repsMax}", "${item.repsMin} to ${item.repsMax}")
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(names[item.exerciseId] ?: "", Modifier.weight(1f), fontSize = 14.sp, color = Ds.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${item.sets} × $reps", fontSize = 14.sp, color = Ds.sub)
+            }
+        }
+        if (added != null) Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Dodat u Moji planovi", "Added to My plans"), Modifier.weight(1f), fontSize = 13.sp, color = Ds.sub)
+            Text(tr("Ukloni", "Remove"), Modifier.clip(RoundedCornerShape(8.dp)).clickable { scope.launch { CoachStore.removePlan(plan) } }.padding(4.dp),
+                fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
+        } else Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Pill(tr("Odbij", "Decline"), false, Modifier.weight(1f)) { CoachStore.declinePlan(plan) }
+            Pill(tr("Dodaj plan", "Add plan"), true, Modifier.weight(1f)) { scope.launch { CoachStore.addPlan(plan) } }
+        }
     }
 }
 
@@ -408,10 +443,14 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
                 if (a == null) Text(tr("Coach čita tvoje podatke", "Coach is reading your data"), fontSize = 14.sp, color = Ds.sub)
                 else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ds.s1).padding(14.dp)) {
                     Text(a.answer, fontSize = 15.sp, lineHeight = 22.sp, color = Ds.ink)
+                    if (a.sources.isNotEmpty()) Text(tr("Izvori: ", "Sources: ") + a.sources.joinToString("; "),
+                        Modifier.padding(top = 8.dp), fontSize = 12.sp, lineHeight = 17.sp, color = Ds.sub)
                     if (a.facts.isNotEmpty()) EvidenceRows(a.facts, Modifier.padding(top = 10.dp))
                     a.change?.let { PlanChangeCard(it, Modifier.padding(top = 10.dp)) }
+                    a.newPlan?.let { NewPlanCard(it, Modifier.padding(top = 10.dp)) }
                 }
             }
+            if (qa.any { it.second != null }) Text(AI_NOTE, fontSize = 12.sp, color = Ds.faint)
             if (qa.isEmpty() && suggestions.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 suggestions.forEach { s ->
                     Text(s, Modifier.clip(RoundedCornerShape(16.dp)).background(Ds.s1).clickable { send(s) }.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -443,7 +482,7 @@ fun OnlineCoachSection(localCount: Int, onInfo: (CoachTip) -> Unit, onAsk: () ->
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val online = remember { CoachStore.online() }
-    val cached = remember(CoachStore.version) { CoachStore.weekly() }
+    val cached = remember(CoachStore.version, com.vukos.trening.i18n.Lang.code) { CoachStore.weekly() }
     var summary by remember { mutableStateOf<com.vukos.trening.data.CoachSummary?>(null) }
     LaunchedEffect(Unit) {
         summary = CoachStore.summary().first

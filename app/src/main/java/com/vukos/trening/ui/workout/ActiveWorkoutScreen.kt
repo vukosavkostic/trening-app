@@ -706,7 +706,7 @@ private fun SetRow(
                             val r = WorkoutMath.parseReps(reps) ?: hintReps
                             if (r != null) {
                                 kg = WorkoutMath.fmtKg(k); reps = r.toString()
-                                onUpdate(set.copy(weightKg = k, reps = r, done = true))
+                                onUpdate(set.copy(weightKg = k, reps = r, done = true, doneAt = System.currentTimeMillis()))
                                 onChecked(set)
                             }
                         }

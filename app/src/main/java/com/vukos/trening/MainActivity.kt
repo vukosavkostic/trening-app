@@ -242,7 +242,6 @@ private fun AppRoot(openRequest: String?, onOpenHandled: () -> Unit) {
                     onBackup = { nav.navigate("settings_backup") },
                     onGoals = { nav.navigate("settings_goals") },
                     onCoach = { nav.navigate("settings_coach") },
-                    onTrainingGoal = { nav.navigate("settings_goal") },
                     onReminders = { nav.navigate("supp_reminders") },
                     onHelp = { nav.navigate("notion_help") },
                 )

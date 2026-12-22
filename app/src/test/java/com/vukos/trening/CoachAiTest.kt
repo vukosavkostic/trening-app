@@ -24,7 +24,7 @@ class CoachAiTest {
     private val item = RoutineExercise(id = "ri", routineId = "r", exerciseId = "bench", position = 0, targetSets = 3, repsMin = 8, repsMax = 12, targetKg = 80.0)
 
     private fun at(d: LocalDate) = d.atTime(18, 0).toInstant(zone).toEpochMilli()
-    private val workouts = (0..5).map { Workout(id = "w$it", name = "Push", startedAt = at(today.minusDays(it * 7L)), finishedAt = at(today.minusDays(it * 7L)) + 3_600_000) }
+    private val workouts = (0..5).map { Workout(id = "w$it", routineId = "r", name = "Push", startedAt = at(today.minusDays(it * 7L)), finishedAt = at(today.minusDays(it * 7L)) + 3_600_000) }
     private val sets = workouts.flatMap { w -> (1..3).map { WorkoutSet(workoutId = w.id, exerciseId = "bench", exercisePosition = 0, setIndex = it, weightKg = 80.0, reps = 10, done = true) } }
 
     private fun summary() = CoachAi.summary(today, workouts, sets, ex, listOf(routine), listOf(item), emptyList(), emptyList(), "muscle", 3, emptyList(), zone = zone)
@@ -82,6 +82,25 @@ class CoachAiTest {
         val tips = CoachAi.parseNext(text, s, ex, setOf("bench")) { 80.0 }
         assertEquals("bench", tips.single().exerciseId)
         assertEquals("Rest 3 min", tips.single().note)
+    }
+
+    @Test fun activePlansAreKnown() {
+        val s = summary()
+        assertEquals("Push", s.facts.getValue("plans_active").value)
+        assertEquals("6", s.facts.getValue("plan1_done").value)
+        assertTrue("\"rotation_position\":1" in s.json)
+    }
+
+    @Test fun newPlanOnlyFromCatalog() {
+        val row = Exercise(id = "row", name = "Barbell row", primaryMuscle = "middle back", equipment = "barbell")
+        val s = CoachAi.summary(today, workouts, sets, ex, listOf(routine), listOf(item), emptyList(), emptyList(), "muscle", 3, emptyList(),
+            zone = zone, catalog = listOf(bench, row))
+        assertTrue("row|Barbell row" in s.json)
+        fun plan(vararg ids: String) = JSONObject().put("apply", true).put("name", "Pull B").put("exercises", org.json.JSONArray(ids.map {
+            JSONObject().put("exercise_id", it).put("sets", 3).put("reps_min", 8).put("reps_max", 12)
+        }))
+        assertEquals(2, CoachAi.validNewPlan(plan("row", "bench"), s)!!.items.size)
+        assertNull(CoachAi.validNewPlan(plan("row", "made_up"), s))
     }
 
     @Test fun cost() {
