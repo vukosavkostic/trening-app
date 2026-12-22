@@ -52,16 +52,18 @@ object CoachStore {
 
     /* ---------- Nedeljni pregled ---------- */
 
-    data class Weekly(val week: LocalDate, val review: AiWeekly)
+    data class Weekly(val week: LocalDate, val review: AiWeekly, val lang: String)
+
+    private val lang get() = com.vukos.trening.i18n.Lang.code
 
     fun weekly(): Weekly? = runCatching {
         val o = JSONObject(prefs.getString("weekly", null) ?: return null)
         val tips = o.getJSONArray("tips").let { a -> (0 until a.length()).map { tipOf(a.getJSONObject(it)) } }
-        Weekly(LocalDate.parse(o.getString("week")), AiWeekly(o.getBoolean("enough"), o.optString("missing"), tips))
-    }.getOrNull()
+        Weekly(LocalDate.parse(o.getString("week")), AiWeekly(o.getBoolean("enough"), o.optString("missing"), tips), o.optString("lang", "sr"))
+    }.getOrNull()?.takeIf { it.lang == lang }
 
     private fun saveWeekly(week: LocalDate, r: AiWeekly) {
-        prefs.edit().putString("weekly", JSONObject().put("week", week.toString()).put("enough", r.enoughData).put("missing", r.missing)
+        prefs.edit().putString("weekly", JSONObject().put("week", week.toString()).put("lang", lang).put("enough", r.enoughData).put("missing", r.missing)
             .put("tips", JSONArray(r.tips.map(::tipJson))).toString()).apply()
         bump()
     }
@@ -97,7 +99,7 @@ object CoachStore {
 
     /* ---------- Za sledeci put ---------- */
 
-    fun nextTime(workoutId: String): List<AiTip>? = prefs.getString("next_$workoutId", null)?.let { t ->
+    fun nextTime(workoutId: String): List<AiTip>? = prefs.getString("next_${workoutId}_$lang", null)?.let { t ->
         runCatching { JSONArray(t).let { a -> (0 until a.length()).map { tipOf(a.getJSONObject(it)) } } }.getOrNull()
     }
 
@@ -105,7 +107,7 @@ object CoachStore {
         val (s, ex, lastKg) = summary(workout to sets)
         val current = sets.filter { WorkoutMath.isWorking(it) && it.reps != null }.map { it.exerciseId }.toSet()
         val tips = CoachAi.parseNext(CoachAiClient.call(CoachAi.nextPrompt(s), CoachAi.NEXT_SCHEMA), s, ex, current, lastKg)
-        prefs.edit().putString("next_${workout.id}", JSONArray(tips.map(::tipJson)).toString()).apply()
+        prefs.edit().putString("next_${workout.id}_$lang", JSONArray(tips.map(::tipJson)).toString()).apply()
         return tips
     }
 

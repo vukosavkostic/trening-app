@@ -475,7 +475,7 @@ fun OnlineCoachSection(localCount: Int, onInfo: (CoachTip) -> Unit, onAsk: () ->
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val online = remember { CoachStore.online() }
-    val cached = remember(CoachStore.version) { CoachStore.weekly() }
+    val cached = remember(CoachStore.version, com.vukos.trening.i18n.Lang.code) { CoachStore.weekly() }
     var summary by remember { mutableStateOf<com.vukos.trening.data.CoachSummary?>(null) }
     LaunchedEffect(Unit) {
         summary = CoachStore.summary().first
