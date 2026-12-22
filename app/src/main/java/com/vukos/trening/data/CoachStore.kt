@@ -70,7 +70,7 @@ object CoachStore {
     fun weeklyDue(today: LocalDate = LocalDate.now()) = weekly()?.week != TrainingStats.weekStart(today)
 
     /** Sazetak iz baze; [current] je trening koji se upravo zavrsava. */
-    suspend fun summary(current: Pair<Workout, List<WorkoutSet>>? = null): Triple<CoachSummary, Map<String, Exercise>, (String) -> Double?> {
+    suspend fun summary(current: Pair<Workout, List<WorkoutSet>>? = null, withCatalog: Boolean = false): Triple<CoachSummary, Map<String, Exercise>, (String) -> Double?> {
         val settings = TreningApp.instance.settings
         val workouts = db.workouts().observeFinished().first()
         val sets = db.workouts().observeAllDoneSets().first()
@@ -81,7 +81,8 @@ object CoachStore {
         val food = db.food().observeRecent().first()
         val today = LocalDate.now()
         val local = Coach.weekly(today, workouts, sets, exercises, body, food)
-        val s = CoachAi.summary(today, workouts, sets, exercises, routines, items, body, food, settings.trainingGoal, settings.weeklyGoal, local, current)
+        val s = CoachAi.summary(today, workouts, sets, exercises, routines, items, body, food, settings.trainingGoal, settings.weeklyGoal, local, current,
+            catalog = if (withCatalog) exercises.values else emptyList())
         val finished = workouts.filter { it.finishedAt != null }
         val lastKg: (String) -> Double? = { exId -> ExerciseStats.sessions(exId, finished, sets).lastOrNull()?.heaviest?.takeIf { it > 0 } }
         return Triple(s, exercises, lastKg)
@@ -131,7 +132,7 @@ object CoachStore {
     /* ---------- Pitanja ---------- */
 
     suspend fun ask(question: String): AiAnswer {
-        val (s, ex, lastKg) = summary()
+        val (s, ex, lastKg) = summary(withCatalog = true)
         return CoachAi.parseAnswer(CoachAiClient.call(CoachAi.askPrompt(s, question), CoachAi.ASK_SCHEMA), s, ex, lastKg)
     }
 
@@ -174,6 +175,35 @@ object CoachStore {
         prefs.edit().putString("dec_${key(change)}", "undone").apply()
         bump()
         return true
+    }
+
+    /* ---------- Nov plan od coacha ---------- */
+
+    private fun planKey(p: NewPlan) = "plan_" + (p.name + p.items.joinToString { "${it.exerciseId}${it.sets}${it.repsMin}${it.repsMax}" }).hashCode()
+
+    /** Id plana koji je dodat iz ovog predloga, ili null. */
+    fun addedPlan(p: NewPlan): String? = prefs.getString(planKey(p), null)?.takeIf { it != "declined" }
+    fun planDeclined(p: NewPlan) = prefs.getString(planKey(p), null) == "declined"
+    fun declinePlan(p: NewPlan) { prefs.edit().putString(planKey(p), "declined").apply(); bump() }
+
+    /** Dodaje plan na kraj "Moji planovi" (i u rotaciju), sa vezbama iz predloga. */
+    suspend fun addPlan(p: NewPlan): String {
+        val order = (db.routines().observeAll().first().maxOfOrNull { it.sortOrder } ?: -1) + 1
+        val r = Routine(name = p.name, sortOrder = order, notes = com.vukos.trening.i18n.tr("Predlog coacha", "Suggested by Coach"))
+        db.routines().upsert(r)
+        db.routines().upsertExercises(p.items.mapIndexed { i, it ->
+            RoutineExercise(routineId = r.id, exerciseId = it.exerciseId, position = i, targetSets = it.sets, repsMin = it.repsMin, repsMax = it.repsMax)
+        })
+        prefs.edit().putString(planKey(p), r.id).apply()
+        bump()
+        return r.id
+    }
+
+    /** Uklanja plan dodat iz predloga. */
+    suspend fun removePlan(p: NewPlan) {
+        addedPlan(p)?.let { db.routines().softDelete(it) }
+        prefs.edit().remove(planKey(p)).apply()
+        bump()
     }
 
     /** Opis stavke plana za prikaz pre i posle: "3 × 8 do 12, 80 kg". */

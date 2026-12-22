@@ -84,6 +84,25 @@ class CoachAiTest {
         assertEquals("Rest 3 min", tips.single().note)
     }
 
+    @Test fun activePlansAreKnown() {
+        val s = summary()
+        assertEquals("Push", s.facts.getValue("plans_active").value)
+        assertEquals("6", s.facts.getValue("plan1_done").value)
+        assertTrue("\"rotation_position\":1" in s.json)
+    }
+
+    @Test fun newPlanOnlyFromCatalog() {
+        val row = Exercise(id = "row", name = "Barbell row", primaryMuscle = "middle back", equipment = "barbell")
+        val s = CoachAi.summary(today, workouts, sets, ex, listOf(routine), listOf(item), emptyList(), emptyList(), "muscle", 3, emptyList(),
+            zone = zone, catalog = listOf(bench, row))
+        assertTrue("row|Barbell row" in s.json)
+        fun plan(vararg ids: String) = JSONObject().put("apply", true).put("name", "Pull B").put("exercises", org.json.JSONArray(ids.map {
+            JSONObject().put("exercise_id", it).put("sets", 3).put("reps_min", 8).put("reps_max", 12)
+        }))
+        assertEquals(2, CoachAi.validNewPlan(plan("row", "bench"), s)!!.items.size)
+        assertNull(CoachAi.validNewPlan(plan("row", "made_up"), s))
+    }
+
     @Test fun cost() {
         assertEquals(1500L, CoachAi.costMicroUsd(5000, 2000))
     }

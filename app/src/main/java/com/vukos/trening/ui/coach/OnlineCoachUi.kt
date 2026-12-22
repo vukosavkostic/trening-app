@@ -369,6 +369,37 @@ fun AiTipCard(tip: AiTip, big: Boolean, onInfo: (CoachTip) -> Unit) {
     }
 }
 
+/** Predlog novog plana: vezbe sa setovima, pa Odbij / Dodaj plan (posle dodavanja: Ukloni). */
+@Composable
+fun NewPlanCard(plan: com.vukos.trening.data.NewPlan, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    val db = TreningApp.instance.db
+    var names by remember(plan) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    LaunchedEffect(plan) { names = plan.items.associate { it.exerciseId to (db.exercises().get(it.exerciseId)?.name ?: "?") } }
+    val added = remember(plan, CoachStore.version) { CoachStore.addedPlan(plan) }
+    val declined = remember(plan, CoachStore.version) { CoachStore.planDeclined(plan) }
+    if (declined) return
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ds.s2).padding(14.dp)) {
+        com.vukos.trening.ui.common.Kicker(tr("Nov plan", "New plan"), Ds.aText)
+        Text(plan.name, Modifier.padding(top = 4.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ds.ink)
+        plan.items.forEach { item ->
+            val reps = if (item.repsMax == item.repsMin) "${item.repsMin}" else tr("${item.repsMin} do ${item.repsMax}", "${item.repsMin} to ${item.repsMax}")
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(names[item.exerciseId] ?: "", Modifier.weight(1f), fontSize = 14.sp, color = Ds.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${item.sets} × $reps", fontSize = 14.sp, color = Ds.sub)
+            }
+        }
+        if (added != null) Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Dodat u Moji planovi", "Added to My plans"), Modifier.weight(1f), fontSize = 13.sp, color = Ds.sub)
+            Text(tr("Ukloni", "Remove"), Modifier.clip(RoundedCornerShape(8.dp)).clickable { scope.launch { CoachStore.removePlan(plan) } }.padding(4.dp),
+                fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
+        } else Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Pill(tr("Odbij", "Decline"), false, Modifier.weight(1f)) { CoachStore.declinePlan(plan) }
+            Pill(tr("Dodaj plan", "Add plan"), true, Modifier.weight(1f)) { scope.launch { CoachStore.addPlan(plan) } }
+        }
+    }
+}
+
 /* ---------- Pitaj Coach (F1, F3) ---------- */
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -410,6 +441,7 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
                     Text(a.answer, fontSize = 15.sp, lineHeight = 22.sp, color = Ds.ink)
                     if (a.facts.isNotEmpty()) EvidenceRows(a.facts, Modifier.padding(top = 10.dp))
                     a.change?.let { PlanChangeCard(it, Modifier.padding(top = 10.dp)) }
+                    a.newPlan?.let { NewPlanCard(it, Modifier.padding(top = 10.dp)) }
                 }
             }
             if (qa.isEmpty() && suggestions.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
