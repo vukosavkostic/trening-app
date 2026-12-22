@@ -86,9 +86,14 @@ object CoachAi {
         "detraining" to ("breaks from training" to "Bosquet i sar. 2013, Scandinavian Journal of Medicine and Science in Sports (meta-analiza)"),
     )
 
+    /** Prvo provereni izvori sa spiska, pa ostali koje je model sam naveo (oznaceni kao neprovereni). */
     private fun sources(o: JSONObject): List<String> {
-        val a = o.optJSONArray("source_ids") ?: return emptyList()
-        return (0 until a.length()).mapNotNull { SOURCES[a.optString(it)]?.second }.distinct()
+        val a = o.optJSONArray("source_ids")
+        val known = if (a == null) emptyList() else (0 until a.length()).mapNotNull { SOURCES[a.optString(it)]?.second }
+        val b = o.optJSONArray("other_sources")
+        val other = if (b == null) emptyList() else (0 until b.length()).map { cleanText(b.optString(it)).take(160) }.filter { it.length > 5 }.take(3)
+            .map { it + tr(" (navodi coach, nije provereno)", " (cited by Coach, not checked)") }
+        return (known + other).distinct()
     }
 
     fun goalLabel(g: String) = when (g) {
@@ -295,7 +300,9 @@ Plan changes:
 
 Sources: in source_ids list the research each tip relies on, using only these ids:
 ${SOURCES.entries.joinToString("\n") { "- ${it.key}: ${it.value.first}" }}
-Use an empty list when none fits. Never name other studies or authors in the text.
+Use an empty list when none fits.
+If a tip relies on other research you know well, add it to other_sources as "Authors year, journal". Only cite work you are sure exists,
+with the correct authors, year and journal. If you are not sure, leave it out. Do not put citations in the text fields.
 
 Safety: you do not give medical advice. If the user mentions pain or an injury, tell them to stop that exercise and see a doctor, and give no training advice about it.
 If there is not enough data for useful advice, set enough_data to false, explain in missing what is needed, and return no tips.
@@ -310,19 +317,20 @@ If there is not enough data for useful advice, set enough_data to false, explain
         "reps_min" to mapOf("type" to "integer"), "reps_max" to mapOf("type" to "integer"), "kg" to mapOf("type" to "number"),
     ))
     private val FACT_IDS = mapOf("type" to "array", "items" to STR)
+    private val OTHER = mapOf("type" to "array", "items" to STR)
     private val SOURCE_IDS = mapOf("type" to "array", "items" to mapOf("type" to "string", "enum" to SOURCES.keys.toList()))
     private val GOAL = mapOf("type" to "string", "enum" to listOf("strength", "muscle", "fat_loss", "general"))
 
     val WEEKLY_SCHEMA: Map<String, Any> = obj(mapOf(
         "enough_data" to mapOf("type" to "boolean"), "missing" to STR,
         "tips" to mapOf("type" to "array", "items" to obj(mapOf(
-            "title" to STR, "text" to STR, "goal" to GOAL, "why" to STR, "fact_ids" to FACT_IDS, "source_ids" to SOURCE_IDS, "change" to CHANGE,
+            "title" to STR, "text" to STR, "goal" to GOAL, "why" to STR, "fact_ids" to FACT_IDS, "source_ids" to SOURCE_IDS, "other_sources" to OTHER, "change" to CHANGE,
         ))),
     ))
 
     val NEXT_SCHEMA: Map<String, Any> = obj(mapOf(
         "tips" to mapOf("type" to "array", "items" to obj(mapOf(
-            "exercise_id" to STR, "title" to STR, "text" to STR, "why" to STR, "note" to STR, "fact_ids" to FACT_IDS, "source_ids" to SOURCE_IDS, "change" to CHANGE,
+            "exercise_id" to STR, "title" to STR, "text" to STR, "why" to STR, "note" to STR, "fact_ids" to FACT_IDS, "source_ids" to SOURCE_IDS, "other_sources" to OTHER, "change" to CHANGE,
         ))),
     ))
 
@@ -333,7 +341,7 @@ If there is not enough data for useful advice, set enough_data to false, explain
         ))),
     ))
 
-    val ASK_SCHEMA: Map<String, Any> = obj(mapOf("answer" to STR, "fact_ids" to FACT_IDS, "source_ids" to SOURCE_IDS, "change" to CHANGE, "new_plan" to NEW_PLAN))
+    val ASK_SCHEMA: Map<String, Any> = obj(mapOf("answer" to STR, "fact_ids" to FACT_IDS, "source_ids" to SOURCE_IDS, "other_sources" to OTHER, "change" to CHANGE, "new_plan" to NEW_PLAN))
 
     fun weeklyPrompt(s: CoachSummary) = "Weekly review. Give the most useful tips for the coming week.\n\n${s.json}"
 
