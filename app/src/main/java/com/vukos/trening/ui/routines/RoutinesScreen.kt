@@ -119,7 +119,8 @@ fun RoutinesScreen(
     val goal = remember { TreningApp.instance.settings.weeklyGoal }
     val today = LocalDate.now()
     val week = today.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)
-    val dates = remember(workouts) { workouts.map { JournalStats.dateOf(it) } }
+    // Dani sa treningom: vise treninga istog dana se racuna kao jedan.
+    val dates = remember(workouts) { workouts.map { JournalStats.dateOf(it) }.distinct() }
     val thisWeek = dates.count { TrainingStats.weekStart(it) == TrainingStats.weekStart(today) }
     val streak = remember(dates, goal) { TrainingStats.streak(dates, goal, today) }
     val coachTips = com.vukos.trening.ui.coach.rememberWeeklyTips()

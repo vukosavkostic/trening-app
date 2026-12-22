@@ -915,7 +915,9 @@ private fun SummaryContent(
     }
     val goal = remember { TreningApp.instance.settings.weeklyGoal }
     val today = LocalDate.now()
-    val weekDone = allWorkouts.count { TrainingStats.weekStart(JournalStats.dateOf(it)) == TrainingStats.weekStart(today) && it.id != workoutId } + 1
+    // Dani sa treningom ove nedelje, ukljucujuci danas (vise treninga istog dana je jedan).
+    val weekDone = (allWorkouts.filter { it.id != workoutId }.map { JournalStats.dateOf(it) }
+        .filter { TrainingStats.weekStart(it) == TrainingStats.weekStart(today) }.toSet() + today).size
     val vol = WorkoutMath.volume(logged)
     val muscles = logged.mapNotNull { byId[it.exerciseId]?.primaryMuscle?.takeIf { m -> m.isNotBlank() } }.distinct()
         .map { m -> (muscleLabels[m] ?: m).replaceFirstChar { it.uppercase() } }

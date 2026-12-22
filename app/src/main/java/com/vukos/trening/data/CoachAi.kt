@@ -141,7 +141,7 @@ object CoachAi {
 
         // Ucestalost
         val dates = finished.map { JournalStats.dateOf(it, zone) }
-        val thisWeek = dates.count { TrainingStats.weekStart(it) == TrainingStats.weekStart(today) }
+        val thisWeek = dates.distinct().count { TrainingStats.weekStart(it) == TrainingStats.weekStart(today) }
         fact("week_now", tr("Treninzi ove nedelje", "Workouts this week"), tr("$thisWeek od $weeklyGoal", "$thisWeek of $weeklyGoal"))
         val weeks = TrainingStats.weeklyCounts(dates, today, WEEKS)
         fact("week_avg", tr("Prosek treninga nedeljno", "Average workouts a week"), n1(weeks.dropLast(1).map { it.second }.average().takeIf { !it.isNaN() } ?: 0.0))
