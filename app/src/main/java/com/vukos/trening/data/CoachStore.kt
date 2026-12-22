@@ -44,10 +44,12 @@ object CoachStore {
     private fun tipJson(t: AiTip) = JSONObject().put("title", t.title).put("text", t.text).put("goal", t.goal).put("why", t.why)
         .put("facts", JSONArray(t.facts.map { JSONObject().put("id", it.id).put("label", it.label).put("value", it.value) }))
         .put("change", changeJson(t.change) ?: JSONObject.NULL).put("ex", t.exerciseId ?: JSONObject.NULL).put("note", t.note)
+        .put("sources", JSONArray(t.sources))
     private fun tipOf(o: JSONObject) = AiTip(
         o.getString("title"), o.getString("text"), o.optString("goal", "general"), o.getString("why"),
         o.getJSONArray("facts").let { a -> (0 until a.length()).map { a.getJSONObject(it).let { f -> Fact(f.getString("id"), f.getString("label"), f.getString("value")) } } },
         changeOf(o.optJSONObject("change")), if (o.isNull("ex")) null else o.getString("ex"), o.optString("note"),
+        o.optJSONArray("sources")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
     )
 
     /* ---------- Nedeljni pregled ---------- */

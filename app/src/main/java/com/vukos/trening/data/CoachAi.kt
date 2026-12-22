@@ -28,10 +28,12 @@ data class AiTip(
     val change: PlanChange?,
     val exerciseId: String? = null,
     val note: String = "",
+    /** Istrazivanja na koja se savet poziva (pun naziv iz [CoachAi.SOURCES]). */
+    val sources: List<String> = emptyList(),
 )
 
 data class AiWeekly(val enoughData: Boolean, val missing: String, val tips: List<AiTip>)
-data class AiAnswer(val answer: String, val facts: List<Fact>, val change: PlanChange?, val newPlan: NewPlan? = null)
+data class AiAnswer(val answer: String, val facts: List<Fact>, val change: PlanChange?, val newPlan: NewPlan? = null, val sources: List<String> = emptyList())
 
 /** Novi plan koji coach predlaze: vezbe iz baze aplikacije sa setovima i ponavljanjima. */
 data class NewPlan(val name: String, val items: List<NewPlanItem>)
@@ -68,6 +70,26 @@ object CoachAi {
     const val MAX_WEEK_SETS = 25.0
 
     val GOALS = listOf("strength", "muscle", "fat_loss", "all")
+
+    /** Provereni izvori: model bira id, aplikacija prikazuje pun naziv (ne moze da izmisli citat). */
+    val SOURCES: Map<String, Pair<String, String>> = linkedMapOf(
+        "volume" to ("weekly sets per muscle and growth" to "Schoenfeld, Ogborn i Krieger 2017, Journal of Sports Sciences (meta-analiza); Pelland i sar. 2024, meta-analiza doze treninga"),
+        "frequency" to ("training a muscle once vs twice a week" to "Schoenfeld, Ogborn i Krieger 2016, Sports Medicine (meta-analiza)"),
+        "progression" to ("when and how much to add weight" to "American College of Sports Medicine 2009, Medicine and Science in Sports and Exercise (stav o progresiji)"),
+        "rest" to ("rest between sets" to "Schoenfeld i sar. 2016, Journal of Strength and Conditioning Research; Singer i sar. 2024, Frontiers in Sports and Active Living (meta-analiza)"),
+        "rep_range" to ("rep ranges, plateaus and variation" to "Schoenfeld i sar. 2021, Sports; Kraemer i Ratamess 2004, Medicine and Science in Sports and Exercise"),
+        "failure" to ("training to failure vs close to failure" to "Refalo i sar. 2023, Sports Medicine (meta-analiza); Robinson i sar. 2024, Sports Medicine"),
+        "deload" to ("lighter weeks" to "Bell i sar. 2023, Sports Medicine Open (konsenzus trenera i istraživača)"),
+        "protein" to ("protein intake for muscle" to "Morton i sar. 2018, British Journal of Sports Medicine (meta-analiza)"),
+        "weight_loss" to ("rate of weight loss and keeping muscle" to "Helms i sar. 2014, Journal of the International Society of Sports Nutrition; Garthe i sar. 2011, International Journal of Sport Nutrition and Exercise Metabolism"),
+        "weight_gain" to ("rate of weight gain" to "Iraki i sar. 2019, Sports (pregled preporuka za ishranu)"),
+        "detraining" to ("breaks from training" to "Bosquet i sar. 2013, Scandinavian Journal of Medicine and Science in Sports (meta-analiza)"),
+    )
+
+    private fun sources(o: JSONObject): List<String> {
+        val a = o.optJSONArray("source_ids") ?: return emptyList()
+        return (0 until a.length()).mapNotNull { SOURCES[a.optString(it)]?.second }.distinct()
+    }
 
     fun goalLabel(g: String) = when (g) {
         "strength" -> tr("Snaga", "Strength")
@@ -271,6 +293,10 @@ Plan changes:
 - Otherwise set change.apply to false and fill the other change fields with 0 and an empty id.
 - The app asks the user before any change. Never say a change was made.
 
+Sources: in source_ids list the research each tip relies on, using only these ids:
+${SOURCES.entries.joinToString("\n") { "- ${it.key}: ${it.value.first}" }}
+Use an empty list when none fits. Never name other studies or authors in the text.
+
 Safety: you do not give medical advice. If the user mentions pain or an injury, tell them to stop that exercise and see a doctor, and give no training advice about it.
 If there is not enough data for useful advice, set enough_data to false, explain in missing what is needed, and return no tips.
 """.trim()
@@ -284,18 +310,19 @@ If there is not enough data for useful advice, set enough_data to false, explain
         "reps_min" to mapOf("type" to "integer"), "reps_max" to mapOf("type" to "integer"), "kg" to mapOf("type" to "number"),
     ))
     private val FACT_IDS = mapOf("type" to "array", "items" to STR)
+    private val SOURCE_IDS = mapOf("type" to "array", "items" to mapOf("type" to "string", "enum" to SOURCES.keys.toList()))
     private val GOAL = mapOf("type" to "string", "enum" to listOf("strength", "muscle", "fat_loss", "general"))
 
     val WEEKLY_SCHEMA: Map<String, Any> = obj(mapOf(
         "enough_data" to mapOf("type" to "boolean"), "missing" to STR,
         "tips" to mapOf("type" to "array", "items" to obj(mapOf(
-            "title" to STR, "text" to STR, "goal" to GOAL, "why" to STR, "fact_ids" to FACT_IDS, "change" to CHANGE,
+            "title" to STR, "text" to STR, "goal" to GOAL, "why" to STR, "fact_ids" to FACT_IDS, "source_ids" to SOURCE_IDS, "change" to CHANGE,
         ))),
     ))
 
     val NEXT_SCHEMA: Map<String, Any> = obj(mapOf(
         "tips" to mapOf("type" to "array", "items" to obj(mapOf(
-            "exercise_id" to STR, "title" to STR, "text" to STR, "why" to STR, "note" to STR, "fact_ids" to FACT_IDS, "change" to CHANGE,
+            "exercise_id" to STR, "title" to STR, "text" to STR, "why" to STR, "note" to STR, "fact_ids" to FACT_IDS, "source_ids" to SOURCE_IDS, "change" to CHANGE,
         ))),
     ))
 
@@ -306,7 +333,7 @@ If there is not enough data for useful advice, set enough_data to false, explain
         ))),
     ))
 
-    val ASK_SCHEMA: Map<String, Any> = obj(mapOf("answer" to STR, "fact_ids" to FACT_IDS, "change" to CHANGE, "new_plan" to NEW_PLAN))
+    val ASK_SCHEMA: Map<String, Any> = obj(mapOf("answer" to STR, "fact_ids" to FACT_IDS, "source_ids" to SOURCE_IDS, "change" to CHANGE, "new_plan" to NEW_PLAN))
 
     fun weeklyPrompt(s: CoachSummary) = "Weekly review. Give the most useful tips for the coming week.\n\n${s.json}"
 
@@ -369,7 +396,7 @@ ${s.json}
             val f = facts(t, s)
             if (f.isEmpty()) return@mapNotNull null
             AiTip(cleanText(t.optString("title")), cleanText(t.optString("text")), t.optString("goal", "general"), cleanText(t.optString("why")),
-                f, validChange(t.optJSONObject("change"), s, exercises, lastKg))
+                f, validChange(t.optJSONObject("change"), s, exercises, lastKg), sources = sources(t))
         }.filter { it.title.isNotBlank() }.take(MAX_TIPS)
         return AiWeekly(o.optBoolean("enough_data", tips.isNotEmpty()), cleanText(o.optString("missing")), tips)
     }
@@ -382,14 +409,14 @@ ${s.json}
             val f = facts(t, s)
             if (f.isEmpty()) return@mapNotNull null
             val change = validChange(t.optJSONObject("change"), s, exercises, lastKg)?.takeIf { s.planItems[it.routineExerciseId]?.exerciseId == exId }
-            AiTip(cleanText(t.optString("title")), cleanText(t.optString("text")), "general", cleanText(t.optString("why")), f, change, exId, cleanText(t.optString("note")).take(160))
+            AiTip(cleanText(t.optString("title")), cleanText(t.optString("text")), "general", cleanText(t.optString("why")), f, change, exId, cleanText(t.optString("note")).take(160), sources(t))
         }.distinctBy { it.exerciseId }.take(MAX_TIPS)
     }
 
     fun parseAnswer(text: String, s: CoachSummary, exercises: Map<String, Exercise>, lastKg: (String) -> Double?): AiAnswer {
         val o = JSONObject(text)
         return AiAnswer(cleanText(o.optString("answer")), facts(o, s), validChange(o.optJSONObject("change"), s, exercises, lastKg),
-            validNewPlan(o.optJSONObject("new_plan"), s))
+            validNewPlan(o.optJSONObject("new_plan"), s), sources(o))
     }
 
     /** Nov plan prolazi samo sa 2 do 10 razlicitih vezbi iz baze, 1 do 6 setova i 1 do 30 ponavljanja. */

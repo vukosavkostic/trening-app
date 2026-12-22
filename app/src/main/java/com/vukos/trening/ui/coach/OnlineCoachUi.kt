@@ -344,7 +344,8 @@ fun PlanChangeCard(change: PlanChange, modifier: Modifier = Modifier) {
 }
 
 /** Razlog saveta online coacha za list sa razlogom i izvorom. */
-fun tipInfo(t: AiTip) = CoachTip("ai", t.title, t.text, t.why, tr("Online coach (Claude), iz tvojih podataka", "Online coach (Claude), from your data"))
+fun tipInfo(t: AiTip) = CoachTip("ai", t.title, t.text, t.why,
+    t.sources.joinToString("; ").ifBlank { tr("Online coach (Claude), iz tvojih podataka", "Online coach (Claude), from your data") })
 
 /** Savet online coacha sa podacima na kojima je zasnovan; prvi je veliki. */
 @Composable
@@ -439,6 +440,8 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
                 if (a == null) Text(tr("Coach čita tvoje podatke", "Coach is reading your data"), fontSize = 14.sp, color = Ds.sub)
                 else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ds.s1).padding(14.dp)) {
                     Text(a.answer, fontSize = 15.sp, lineHeight = 22.sp, color = Ds.ink)
+                    if (a.sources.isNotEmpty()) Text(tr("Izvori: ", "Sources: ") + a.sources.joinToString("; "),
+                        Modifier.padding(top = 8.dp), fontSize = 12.sp, lineHeight = 17.sp, color = Ds.sub)
                     if (a.facts.isNotEmpty()) EvidenceRows(a.facts, Modifier.padding(top = 10.dp))
                     a.change?.let { PlanChangeCard(it, Modifier.padding(top = 10.dp)) }
                     a.newPlan?.let { NewPlanCard(it, Modifier.padding(top = 10.dp)) }
