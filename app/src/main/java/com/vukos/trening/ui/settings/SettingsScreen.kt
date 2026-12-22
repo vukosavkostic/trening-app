@@ -368,7 +368,6 @@ fun SettingsScreen(
     onGoals: () -> Unit,
     onReminders: () -> Unit,
     onCoach: () -> Unit = {},
-    onTrainingGoal: () -> Unit = {},
     onHelp: () -> Unit,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -403,8 +402,7 @@ fun SettingsScreen(
             DsRow(tr("Podrazumevani odmor", "Default rest"), com.vukos.trening.ui.workout.RestTimer.mmss(restDefault), divider = false) { sheet = "rest" }
         }
         DsGroup("Coach") {
-            DsRow(tr("Online coach", "Online coach"), if (settings.onlineCoach && settings.anthropicKey != null) tr("Uključen", "On") else tr("Isključen", "Off"), onClick = onCoach)
-            DsRow(tr("Cilj treninga", "Training goal"), com.vukos.trening.data.CoachAi.goalLabel(settings.trainingGoal), divider = false, onClick = onTrainingGoal)
+            DsRow(tr("Online coach", "Online coach"), if (settings.onlineCoach && settings.anthropicKey != null) tr("Uključen", "On") else tr("Isključen", "Off"), divider = false, onClick = onCoach)
         }
         DsGroup(tr("Podaci", "Data")) {
             DsRow("Notion", if (settings.notionConfigured) tr("Povezano", "Connected") else tr("Nije povezano", "Not connected"), onClick = onNotion)
