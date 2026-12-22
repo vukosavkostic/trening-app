@@ -442,15 +442,14 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
                     fontSize = 15.sp, color = Color.White)
                 if (a == null) Text(tr("Coach čita tvoje podatke", "Coach is reading your data"), fontSize = 14.sp, color = Ds.sub)
                 else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ds.s1).padding(14.dp)) {
+                    // Kao u dizajnu (F4): odgovor, izmena ili nov plan, pa izvori na dnu kartice.
                     Text(a.answer, fontSize = 15.sp, lineHeight = 22.sp, color = Ds.ink)
-                    if (a.sources.isNotEmpty()) Text(tr("Izvori: ", "Sources: ") + a.sources.joinToString("; "),
-                        Modifier.padding(top = 8.dp), fontSize = 12.sp, lineHeight = 17.sp, color = Ds.sub)
-                    if (a.facts.isNotEmpty()) EvidenceRows(a.facts, Modifier.padding(top = 10.dp))
                     a.change?.let { PlanChangeCard(it, Modifier.padding(top = 10.dp)) }
                     a.newPlan?.let { NewPlanCard(it, Modifier.padding(top = 10.dp)) }
+                    if (a.sources.isNotEmpty()) Text(tr("Izvori: ", "Sources: ") + a.sources.joinToString("; "),
+                        Modifier.padding(top = 10.dp), fontSize = 12.sp, lineHeight = 17.sp, color = Ds.sub)
                 }
             }
-            if (qa.any { it.second != null }) Text(AI_NOTE, Modifier.fillMaxWidth(), fontSize = 12.sp, color = Ds.faint, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             if (qa.isEmpty() && suggestions.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 suggestions.forEach { s ->
                     Text(s, Modifier.clip(RoundedCornerShape(16.dp)).background(Ds.s1).clickable { send(s) }.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -468,6 +467,8 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
                 Box(Modifier.size(36.dp).clip(CircleShape).background(if (question.isNotBlank() && !busy) Accent else Ds.s3).clickable { send(question) },
                     contentAlignment = Alignment.Center) { Icon(Icons.Filled.ArrowUpward, tr("Pošalji", "Send"), Modifier.size(18.dp), tint = Color.White) }
             }
+            // AI napomena je poslednja, na dnu lista.
+            if (qa.any { it.second != null }) Text(AI_NOTE, Modifier.fillMaxWidth(), fontSize = 12.sp, color = Ds.faint, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }
