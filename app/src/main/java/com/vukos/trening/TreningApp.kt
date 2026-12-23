@@ -23,6 +23,7 @@ class TreningApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        CrashLog.install(this)
         com.vukos.trening.i18n.Lang.init(this)
         com.vukos.trening.ui.theme.Appearance.init(this)
         appScope.launch { ExerciseSeed.ensureSeeded(this@TreningApp, db.exercises()) }
