@@ -1,169 +1,112 @@
 package com.vukos.trening
 
+import com.vukos.trening.data.BodyEntry
 import com.vukos.trening.data.Coach
 import com.vukos.trening.data.Exercise
+import com.vukos.trening.data.FoodEntry
 import com.vukos.trening.data.RoutineExercise
 import com.vukos.trening.data.SetType
 import com.vukos.trening.data.Workout
-import com.vukos.trening.data.WorkoutMath
 import com.vukos.trening.data.WorkoutSet
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
-import java.time.ZoneId
+import java.time.ZoneOffset
 
 class CoachTest {
-    private val zone = ZoneId.of("UTC")
+    private val zone = ZoneOffset.UTC
     private val today = LocalDate.of(2026, 12, 21)
-    private val bench = Exercise(id = "bench", name = "Bench Press", primaryMuscle = "chest", secondaryMuscles = "shoulders, triceps")
-    private val curl = Exercise(id = "curl", name = "Curl", primaryMuscle = "biceps")
-    private val squat = Exercise(id = "squat", name = "Squat", primaryMuscle = "quadriceps", secondaryMuscles = "glutes, hamstrings")
-    private val row = Exercise(id = "row", name = "Row", primaryMuscle = "middle back", secondaryMuscles = "biceps")
-    private val exercises = listOf(bench, curl, squat, row).associateBy { it.id }
+    private val bench = Exercise(id = "bench", name = "Bench press", primaryMuscle = "chest", secondaryMuscles = "triceps,shoulders", equipment = "barbell")
+    private val curl = Exercise(id = "curl", name = "Curl", primaryMuscle = "biceps", equipment = "dumbbell")
+    private val ex = mapOf(bench.id to bench, curl.id to curl)
 
-    private fun at(d: LocalDate, hour: Int = 12) = d.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli()
-    private fun workout(id: String, d: LocalDate, hour: Int = 12) = Workout(id = id, name = id, startedAt = at(d, hour), finishedAt = at(d, hour) + 3_600_000)
-    private fun set(w: String, ex: String, i: Int, kg: Double, reps: Int, rest: Int? = null, type: String = SetType.NORMAL, pos: Int = 0) =
-        WorkoutSet(workoutId = w, exerciseId = ex, exercisePosition = pos, setIndex = i, weightKg = kg, reps = reps, done = true, restSec = rest, setType = type)
+    private fun at(d: LocalDate) = d.atTime(18, 0).toInstant(zone).toEpochMilli()
+    private fun w(id: String, d: LocalDate) = Workout(id = id, name = "x", startedAt = at(d), finishedAt = at(d) + 3_600_000)
+    private fun s(wid: String, exId: String, n: Int, kg: Double = 60.0, reps: Int = 10, type: String = SetType.NORMAL, rest: Int? = null) =
+        (1..n).map { WorkoutSet(workoutId = wid, exerciseId = exId, exercisePosition = 0, setIndex = it, weightKg = kg, reps = reps, done = true, setType = type, restSec = rest) }
 
-    private fun tips(
-        workouts: List<Workout>, sets: List<WorkoutSet>, focus: String? = null,
-        targets: Map<String, RoutineExercise> = emptyMap(), weights: Map<LocalDate, Double> = emptyMap(),
-        protein: Map<LocalDate, Int> = emptyMap(),
-    ) = Coach.tips(Coach.Input(workouts, sets, exercises, targets, focus, today, 3, weights, protein, zone))
+    private fun weekly(ws: List<Workout>, sets: List<WorkoutSet>, body: List<BodyEntry> = emptyList(), food: List<FoodEntry> = emptyList()) =
+        Coach.weekly(today, ws, sets, ex, body, food, zone)
 
-    @Test fun restBeforeUsesLastCheckedSetMinusSetDuration() {
-        val prev = WorkoutSet(workoutId = "w", exerciseId = "e", exercisePosition = 0, setIndex = 1, done = true, doneAt = 1_000_000L)
-        // 150 s izmedju kvacica, 10 ponavljanja ~30 s -> pauza 120 s
-        assertEquals(120, WorkoutMath.restBefore(listOf(prev), 10, 1_000_000L + 150_000))
-        // prvi set: nema pauze
-        assertNull(WorkoutMath.restBefore(emptyList(), 10, 5_000L))
-        // predugo (pauza u treningu) -> nepoznato
-        assertNull(WorkoutMath.restBefore(listOf(prev), 10, 1_000_000L + 20 * 60_000))
-        // neoznacen set se ne racuna
-        assertNull(WorkoutMath.restBefore(listOf(prev.copy(done = false)), 10, 1_000_000L + 60_000))
+    @Test fun restFromGap() {
+        assertNull(Coach.restFromGap(10))
+        assertEquals(90, Coach.restFromGap(120))
+        assertNull(Coach.restFromGap(20 * 60))
     }
 
-    @Test fun shortRestWithRepDropSuggestsLongerRest() {
-        val w = workout("w", today)
-        val s = listOf(set("w", "bench", 1, 80.0, 10), set("w", "bench", 2, 80.0, 8, 55), set("w", "bench", 3, 80.0, 6, 60))
-        val t = tips(listOf(w), s, focus = "w")
-        assertTrue(t.any { it.id == "rest:bench" })
+    @Test fun lowVolumeWhenUnderTen() {
+        val ws = listOf(w("a", today.minusDays(10)), w("b", today.minusDays(2)))
+        val tips = weekly(ws, s("a", "bench", 4) + s("b", "bench", 4))
+        assertTrue(tips.any { it.id == "volume_low" && "grudi 4" in it.text })
     }
 
-    @Test fun normalRestNoRestTip() {
-        val w = workout("w", today)
-        val s = listOf(set("w", "bench", 1, 80.0, 10), set("w", "bench", 2, 80.0, 9, 150), set("w", "bench", 3, 80.0, 9, 160))
-        assertFalse(tips(listOf(w), s, focus = "w").any { it.kind == Coach.Kind.REST })
+    @Test fun noVolumeTipsWithoutAWeekOfHistory() {
+        val ws = listOf(w("b", today.minusDays(2)))
+        assertTrue(weekly(ws, s("b", "bench", 4)).none { it.id.startsWith("volume") || it.id == "frequency" })
     }
 
-    @Test fun progressionTipWhenTopOfRangeHit() {
-        val w = workout("w", today)
-        val s = (1..3).map { set("w", "bench", it, 80.0, 12, 150) }
-        val target = RoutineExercise(routineId = "r", exerciseId = "bench", position = 0, repsMin = 8, repsMax = 12)
-        val t = tips(listOf(w), s, focus = "w", targets = mapOf("bench" to target))
-        val p = t.first { it.id == "progress:bench" }
-        assertTrue(p.title.contains("82,5") || p.title.contains("82.5"))
+    @Test fun frequencyWhenMuscleTrainedOnOneDay() {
+        val ws = listOf(w("a", today.minusDays(10)), w("b", today.minusDays(2)))
+        assertTrue(weekly(ws, s("a", "bench", 4) + s("b", "bench", 8)).any { it.id == "frequency" })
+        val two = listOf(w("a", today.minusDays(10)), w("b", today.minusDays(2)), w("c", today.minusDays(5)))
+        assertTrue(weekly(two, s("a", "bench", 4) + s("b", "bench", 5) + s("c", "bench", 5)).none { it.id == "frequency" })
     }
 
-    @Test fun fractionalSetsCountSecondaryAsHalf() {
-        val s = listOf(set("w", "bench", 1, 80.0, 10), set("w", "bench", 2, 80.0, 10), set("w", "row", 1, 60.0, 10))
-        val f = Coach.fractionalSets(s, exercises)
-        assertEquals(2.0, f[Coach.Group.CHEST]!!, 1e-9)
-        assertEquals(1.0, f[Coach.Group.TRICEPS]!!, 1e-9)
-        assertEquals(1.0, f[Coach.Group.BACK]!!, 1e-9)
-        assertEquals(0.5, f[Coach.Group.BICEPS]!!, 1e-9)
+    @Test fun daysOff() {
+        val ws = listOf(w("a", today.minusDays(30)), w("b", today.minusDays(25)), w("c", today.minusDays(8)))
+        assertEquals("Vreme je za trening", weekly(ws, emptyList()).first { it.id == "days_off" }.title)
+        val long = listOf(w("a", today.minusDays(40)), w("b", today.minusDays(35)), w("c", today.minusDays(22)))
+        assertEquals("Vrati se postepeno", weekly(long, emptyList()).first { it.id == "days_off" }.title)
     }
 
-    @Test fun warmupsNotCounted() {
-        val s = listOf(set("w", "bench", 1, 40.0, 10, type = SetType.WARMUP), set("w", "bench", 2, 80.0, 10))
-        assertEquals(1.0, Coach.fractionalSets(s, exercises)[Coach.Group.CHEST]!!, 1e-9)
+    @Test fun proteinBelowTarget() {
+        val body = listOf(BodyEntry(epochDay = today.toEpochDay(), weightKg = 80.0))
+        val food = (0..3).map { FoodEntry(epochDay = today.minusDays(it.toLong()).toEpochDay(), meal = "Ručak", text = "x", proteinG = 100) }
+        val tip = weekly(emptyList(), emptyList(), body, food).first { it.id == "protein" }
+        assertTrue("130 g" in tip.text)
+        val enough = food.map { it.copy(proteinG = 140) }
+        assertTrue(weekly(emptyList(), emptyList(), body, enough).none { it.id == "protein" })
     }
 
-    @Test fun lowWeeklyVolumeFlagsMissingMajorGroups() {
-        // 3 nedelje istorije, ove nedelje samo grudi
-        val old = workout("old", today.minusDays(20))
-        val w = workout("w", today.minusDays(1))
-        val s = listOf(set("old", "squat", 1, 100.0, 5)) + (1..10).map { set("w", "bench", it, 80.0, 10) }
-        val t = tips(listOf(old, w), s)
-        val low = t.first { it.id == "volume:low" }
-        assertTrue(low.title.contains("kvadriceps", ignoreCase = true))
-        assertFalse(low.title.contains("grudi", ignoreCase = true))
+    @Test fun fastWeightLoss() {
+        val body = listOf(0, 7, 14, 21).map { BodyEntry(epochDay = today.minusDays(21L - it).toEpochDay(), weightKg = 90.0 - it / 7 * 1.2) }
+        assertTrue(weekly(emptyList(), emptyList(), body).any { it.id == "weight_loss" })
+        val slow = listOf(0, 7, 14, 21).map { BodyEntry(epochDay = today.minusDays(21L - it).toEpochDay(), weightKg = 90.0 - it / 7 * 0.4) }
+        assertTrue(weekly(emptyList(), emptyList(), slow).none { it.id.startsWith("weight") })
     }
 
-    @Test fun noVolumeTipsWithoutTwoWeeksHistory() {
-        val w = workout("w", today.minusDays(1))
-        assertFalse(tips(listOf(w), listOf(set("w", "bench", 1, 80.0, 10))).any { it.kind == Coach.Kind.VOLUME })
+    @Test fun tooManyFailureSets() {
+        val ws = listOf(w("b", today.minusDays(1)))
+        assertTrue(weekly(ws, s("b", "curl", 6, type = SetType.FAILURE) + s("b", "bench", 4)).any { it.id == "failure" })
     }
 
-    @Test fun sessionVolumeCap() {
-        val w = workout("w", today)
-        val s = (1..13).map { set("w", "bench", it, 60.0, 10, 120) }
-        assertTrue(tips(listOf(w), s, focus = "w").any { it.id == "session:CHEST" })
+    @Test fun progressionAfterTopOfRange() {
+        val cur = w("now", today)
+        val target = RoutineExercise(routineId = "r", exerciseId = "bench", position = 0, repsMin = 8, repsMax = 10)
+        val tips = Coach.nextTime(cur, s("now", "bench", 3, reps = 10), ex, mapOf("bench" to target), emptyList(), emptyList())
+        assertTrue("62,5 kg" in tips.single().text)
     }
 
-    @Test fun plateauAfterThreeSessionsWithoutProgress() {
-        val days = listOf(28L, 21L, 14L, 7L, 0L)
-        val ws = days.mapIndexed { i, d -> workout("w$i", today.minusDays(d)) }
-        val s = ws.mapIndexed { i, w -> set(w.id, "bench", 1, if (i == 1) 85.0 else 80.0, 8, 150) }
-        assertTrue(tips(ws, s, focus = "w4").any { it.id == "plateau:bench" })
-        // stalni napredak: bez platoa
-        val up = ws.mapIndexed { i, w -> set(w.id, "bench", 1, 80.0 + i * 2.5, 8, 150) }
-        assertFalse(tips(ws, up, focus = "w4").any { it.id == "plateau:bench" })
+    @Test fun shortRestOnHeavyLift() {
+        val cur = w("now", today)
+        val tips = Coach.nextTime(cur, s("now", "bench", 3, reps = 8, rest = 60), ex, emptyMap(), emptyList(), emptyList())
+        assertEquals("rest_bench", tips.single().id)
+        assertTrue(Coach.nextTime(cur, s("now", "bench", 3, reps = 8, rest = 150), ex, emptyMap(), emptyList(), emptyList()).isEmpty())
     }
 
-    @Test fun fatigueOnSeveralLiftsSuggestsDeload() {
-        val days = listOf(24L, 17L, 10L, 2L)
-        val ws = days.mapIndexed { i, d -> workout("w$i", today.minusDays(d)) }
-        val s = ws.flatMapIndexed { i, w ->
-            val kg = if (i == 3) 70.0 else 80.0
-            listOf("bench", "squat", "row").map { set(w.id, it, 1, kg, 8) }
-        }
-        assertTrue(tips(ws, s).any { it.id == "deload:fatigue" })
+    @Test fun plateauAfterThreeFlatSessions() {
+        val past = (4 downTo 1).map { w("p$it", today.minusDays(it * 3L)) }
+        val sets = past.flatMap { s(it.id, "bench", 3, reps = 8) }
+        val cur = w("now", today)
+        val tips = Coach.nextTime(cur, s("now", "bench", 3, reps = 8), ex, emptyMap(), past, sets)
+        assertEquals("plateau_bench", tips.single().id)
     }
 
-    @Test fun recoveryWarningWithin48h() {
-        val a = workout("a", today.minusDays(1))
-        val b = workout("b", today)
-        val s = (1..6).map { set("a", "bench", it, 80.0, 8) } + (1..4).map { set("b", "bench", it, 80.0, 8, 150) }
-        assertTrue(tips(listOf(a, b), s, focus = "b").any { it.id == "recovery" })
-    }
-
-    @Test fun lowProteinTip() {
-        val w = workout("w", today)
-        val protein = (0..3).associate { today.minusDays(it.toLong()) to 90 }
-        val t = tips(listOf(w), listOf(set("w", "bench", 1, 80.0, 8)), weights = mapOf(today to 80.0), protein = protein)
-        assertTrue(t.any { it.id == "protein" })
-        val ok = (0..3).associate { today.minusDays(it.toLong()) to 140 }
-        assertFalse(tips(listOf(w), listOf(set("w", "bench", 1, 80.0, 8)), weights = mapOf(today to 80.0), protein = ok).any { it.id == "protein" })
-    }
-
-    @Test fun fastWeightLossTip() {
-        val weights = (0..20).associate { d -> today.minusDays(d.toLong()) to (if (d <= 6) 78.0 else 81.0) }
-        assertTrue(tips(emptyList(), emptyList(), weights = weights).any { it.id == "weightloss" })
-    }
-
-    @Test fun returnAfterLongBreak() {
-        val a = workout("a", today.minusDays(30))
-        val b = workout("b", today)
-        val s = listOf(set("a", "bench", 1, 80.0, 8), set("b", "bench", 1, 70.0, 8))
-        assertTrue(tips(listOf(a, b), s, focus = "b").any { it.id == "return" })
-    }
-
-    @Test fun nudgeWhenNoTrainingForAWeek() {
-        val a = workout("a", today.minusDays(9))
-        assertEquals("nudge", tips(listOf(a), listOf(set("a", "bench", 1, 80.0, 8))).first().id)
-    }
-
-    @Test fun repDropAndMedian() {
-        assertEquals(0.4, Coach.repDrop(listOf(set("w", "e", 1, 80.0, 10), set("w", "e", 2, 80.0, 6)))!!, 1e-9)
-        assertNull(Coach.repDrop(listOf(set("w", "e", 1, 80.0, 10))))
-        assertEquals(90, Coach.median(listOf(60, 90, 120)))
-        assertEquals(105, Coach.median(listOf(60, 90, 120, 150)))
-        assertTrue(Coach.isCompound(bench))
-        assertFalse(Coach.isCompound(curl))
+    @Test fun countText() {
+        assertEquals("1 savet", Coach.countText(1))
+        assertEquals("3 saveta", Coach.countText(3))
+        assertEquals("11 saveta", Coach.countText(11))
     }
 }

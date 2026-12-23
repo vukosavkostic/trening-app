@@ -1,8 +1,6 @@
 package com.vukos.trening
 
-import android.app.Activity
 import android.app.Application
-import android.os.Bundle
 import com.vukos.trening.data.AppDatabase
 import com.vukos.trening.data.ExerciseSeed
 import com.vukos.trening.data.Settings
@@ -34,29 +32,16 @@ class TreningApp : Application() {
                 if (pending > 0 && settings.notionConfigured) SyncWorker.request(this@TreningApp)
             }
         }
-        // Da li je aplikacija na ekranu (kraj odmora: samo zvuk umesto notifikacije).
-        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
-            override fun onActivityStarted(a: Activity) { started++ }
-            override fun onActivityStopped(a: Activity) { started = (started - 1).coerceAtLeast(0) }
-            override fun onActivityCreated(a: Activity, b: Bundle?) {}
-            override fun onActivityResumed(a: Activity) {}
-            override fun onActivityPaused(a: Activity) {}
-            override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
-            override fun onActivityDestroyed(a: Activity) {}
-        })
         Reminders.createChannel(this)
-        com.vukos.trening.reminders.RestAlarm.createChannel(this)
         Reminders.schedule(this)
         com.vukos.trening.reminders.SupplementReminders.createChannel(this)
+        com.vukos.trening.reminders.RestAlarm.createChannel(this)
         com.vukos.trening.reminders.SupplementReminders.scheduleAll(this)
         // Zaostali privremeni fajlovi kamere (npr. ako je merenje otkazano) se brisu.
         File(cacheDir, "capture").listFiles()?.forEach { it.delete() }
     }
 
     companion object {
-        @Volatile private var started = 0
-        val inForeground: Boolean get() = started > 0
-
         lateinit var instance: TreningApp
             private set
     }

@@ -1,0 +1,194 @@
+package com.vukos.trening.ui.coach
+
+import com.vukos.trening.i18n.tr
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.MonitorWeight
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vukos.trening.TreningApp
+import com.vukos.trening.data.Coach
+import com.vukos.trening.data.CoachTip
+import com.vukos.trening.ui.theme.Ds
+import java.time.LocalDate
+
+/** Nedeljni saveti iz baze (racunaju se na telefonu). */
+@Composable
+fun rememberWeeklyTips(): List<CoachTip> {
+    val db = TreningApp.instance.db
+    val workouts by remember { db.workouts().observeFinished() }.collectAsStateWithLifecycle(emptyList())
+    val sets by remember { db.workouts().observeAllDoneSets() }.collectAsStateWithLifecycle(emptyList())
+    val exercises by remember { db.exercises().observeAll() }.collectAsStateWithLifecycle(emptyList())
+    val body by remember { db.body().observeAll() }.collectAsStateWithLifecycle(emptyList())
+    val food by remember { db.food().observeRecent() }.collectAsStateWithLifecycle(emptyList())
+    val lang = com.vukos.trening.i18n.Lang.code
+    return remember(workouts, sets, exercises, body, food, lang) {
+        Coach.weekly(LocalDate.now(), workouts, sets, exercises.associateBy { it.id }, body, food)
+    }
+}
+
+/** Red na dnu plocice "Ova nedelja": koliko saveta ima, dodir otvara Coach ekran. */
+@Composable
+fun CoachLine(count: Int, onClick: () -> Unit) {
+    androidx.compose.material3.HorizontalDivider(Modifier.padding(top = 14.dp), thickness = 1.dp, color = Ds.line)
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(top = 12.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(Icons.Outlined.Lightbulb, null, Modifier.size(16.dp), tint = Ds.aText)
+        Text(
+            if (count == 0) tr("Coach nema novih saveta", "No new tips from Coach") else tr("Coach ima ${Coach.countText(count)}", "Coach has ${Coach.countText(count)}"),
+            Modifier.weight(1f), fontSize = 14.sp, color = Ds.ink,
+        )
+        Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
+    }
+}
+
+/** Ikonica teme saveta. */
+private fun tipIcon(id: String): androidx.compose.ui.graphics.vector.ImageVector = when {
+    id == "frequency" -> Icons.Filled.Repeat
+    id.startsWith("volume") -> Icons.Filled.Layers
+    id == "protein" -> Icons.Outlined.Restaurant
+    id.startsWith("weight") -> Icons.Outlined.MonitorWeight
+    id == "failure" -> Icons.Outlined.Bolt
+    id == "deload" -> Icons.Outlined.BatteryChargingFull
+    else -> Icons.Outlined.CalendarToday
+}
+
+/** Coach ekran: nedeljni saveti, razlog i izvor na ikonicu. */
+@Composable
+fun CoachScreen(onBack: () -> Unit) {
+    val tips = rememberWeeklyTips()
+    var info by remember { mutableStateOf<CoachTip?>(null) }
+    var ask by remember { mutableStateOf(false) }
+    var refresh by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    Column(
+        Modifier.fillMaxSize().background(Ds.bg).statusBarsPadding().verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(Ds.s1).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.ChevronLeft, tr("Nazad", "Back"), Modifier.size(20.dp), tint = Ds.ink)
+            }
+            // Osvezi: coach ponovo cita podatke i daje nove savete (jedan zahtev).
+            if (com.vukos.trening.data.CoachStore.enabled) Box(
+                Modifier.size(40.dp).clip(CircleShape).background(Ds.s1).clickable { refresh++ }, contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Filled.Refresh, tr("Osveži savete", "Refresh tips"), Modifier.size(18.dp), tint = Ds.ink) }
+        }
+        Text("Coach", Modifier.padding(top = 8.dp, bottom = 4.dp), fontSize = 34.sp, fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.68).sp, color = Ds.ink)
+        // Online saveti (kad su ukljuceni i stigli) zamenjuju lokalne, da isti savet ne bude dva puta.
+        val aiShown = OnlineCoachSection(tips.size, refresh, onInfo = { info = it }, onAsk = { ask = true })
+        if (!aiShown) LocalTips(tips) { info = it }
+    }
+    info?.let { TipInfoSheet(it) { info = null } }
+    if (ask) AskCoachSheet { ask = false }
+}
+
+/** Lokalni saveti: najvazniji je velika kartica na vrhu, ostali su kratki redovi ispod. */
+@Composable
+private fun LocalTips(tips: List<CoachTip>, onInfo: (CoachTip) -> Unit) {
+    if (tips.isEmpty()) {
+        Text(tr("Za sada nema saveta. Nastavi ovako.", "No tips for now. Keep it up."), Modifier.padding(top = 4.dp), fontSize = 15.sp, color = Ds.sub)
+        return
+    }
+    val top = tips.first()
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Ds.s1)
+            .border(1.dp, com.vukos.trening.ui.theme.Accent.copy(alpha = 0.3f), RoundedCornerShape(26.dp))
+            .padding(start = 20.dp, end = 8.dp, top = 18.dp, bottom = 20.dp),
+    ) {
+        com.vukos.trening.ui.common.Kicker(tr("Najvažnije", "Most important"), Ds.aText)
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(top.title, Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.48).sp,
+                lineHeight = 28.sp, color = Ds.ink)
+            InfoButton { onInfo(top) }
+        }
+        Text(top.text, Modifier.padding(top = 6.dp, end = 12.dp), fontSize = 15.sp, lineHeight = 22.sp, color = Ds.sub)
+    }
+    if (tips.size > 1) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Ds.s1)) {
+        tips.drop(1).forEachIndexed { i, tip ->
+            if (i > 0) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 54.dp), thickness = 1.dp, color = Ds.line)
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.Top) {
+                Icon(tipIcon(tip.id), null, Modifier.padding(top = 2.dp).size(20.dp), tint = Ds.aText)
+                Column(Modifier.weight(1f).padding(start = 18.dp)) {
+                    Text(tip.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
+                    Text(tip.text, Modifier.padding(top = 2.dp), fontSize = 14.sp, lineHeight = 20.sp, color = Ds.sub)
+                }
+                InfoButton { onInfo(tip) }
+            }
+        }
+    }
+}
+
+/** Diskretna ikonica koja otvara razlog i izvor saveta. */
+@Composable
+fun InfoButton(onClick: () -> Unit) {
+    Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(Icons.Outlined.Info, tr("Zašto", "Why"), Modifier.size(18.dp), tint = Ds.faint)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TipInfoSheet(tip: CoachTip, onDismiss: () -> Unit) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Ds.s2) {
+        Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 36.dp)) {
+            Text(tip.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.44).sp, color = Ds.ink,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(tip.why, Modifier.padding(top = 12.dp), fontSize = 15.sp, lineHeight = 22.sp, color = Ds.ink)
+            val sources = tip.source.split("; ").filter { it.isNotBlank() }
+            if (sources.isNotEmpty()) Text(if (sources.size > 1) tr("Izvori", "Sources") else tr("Izvor", "Source"),
+                Modifier.padding(top = 20.dp), fontSize = 13.sp, color = Ds.sub)
+            sources.forEach { Text(it, Modifier.padding(top = 4.dp), fontSize = 13.sp, lineHeight = 19.sp, color = Ds.sub) }
+            // Saveti online coacha: uobicajena napomena za AI.
+            if (tip.id == "ai") Text(AI_NOTE, Modifier.fillMaxWidth().padding(top = 18.dp), fontSize = 12.sp, lineHeight = 17.sp, color = Ds.faint,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
+}

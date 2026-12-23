@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.vukos.trening.TreningApp
-import com.vukos.trening.reminders.RestAlarm
 
 /**
  * Odmor izmedju setova. Zivi van ekrana (preziveti okretanje telefona i povratak na trening):
@@ -15,12 +14,6 @@ object RestTimer {
     /** Kraj odmora (ms), 0 = nema odmora. */
     var endsAt by mutableLongStateOf(0L)
         private set
-
-    /** Svaka promena kraja odmora ponovo zakazuje alarm (zvuk + notifikacija na kraju). */
-    private fun setEnd(at: Long) {
-        endsAt = at
-        runCatching { RestAlarm.sync(TreningApp.instance, at) }
-    }
     /** Ukupno trajanje tekuceg odmora (s), za prsten i traku. */
     var totalSec by mutableStateOf(0)
         private set
@@ -32,17 +25,39 @@ object RestTimer {
 
     fun active(now: Long = System.currentTimeMillis()) = endsAt != 0L && endsAt > now
 
+    /** Kraj odmora se javlja zvukom, vibracijom i notifikacijom i kad je telefon zakljucan. */
+    private fun setEnd(at: Long) {
+        endsAt = at
+        com.vukos.trening.reminders.RestAlarm.schedule(TreningApp.instance, at)
+    }
+
     fun start(sec: Int = defaultSec) {
         totalSec = sec
         setEnd(System.currentTimeMillis() + sec * 1000L)
+    }
+
+    private var lastSetId: String? = null
+    private var lastExerciseId: String? = null
+    private var lastDoneAt = 0L
+
+    /**
+     * Set je stikliran. Vraca id prethodnog seta iste vezbe i njegovu stvarnu pauzu (s),
+     * ako se moze izmeriti iz razmaka izmedju dva stiklirana seta.
+     */
+    fun markDone(setId: String, exerciseId: String, now: Long = System.currentTimeMillis()): Pair<String, Int>? {
+        val prev = lastSetId
+        val rest = if (prev != null && prev != setId && lastExerciseId == exerciseId)
+            com.vukos.trening.data.Coach.restFromGap((now - lastDoneAt) / 1000)?.let { prev to it } else null
+        lastSetId = setId; lastExerciseId = exerciseId; lastDoneAt = now
+        return rest
     }
 
     fun add(sec: Int) {
         val now = System.currentTimeMillis()
         if (!active(now)) { start(sec); return }
         val rem = remainingSec(now) + sec
-        totalSec = maxOf(totalSec, rem)
         setEnd(now + rem * 1000L)
+        totalSec = maxOf(totalSec, rem)
     }
 
     fun subtract(sec: Int) {
@@ -52,10 +67,10 @@ object RestTimer {
         setEnd(now + rem * 1000L)
     }
 
-    fun skip() { if (endsAt != 0L) setEnd(0L) }
+    fun skip() { setEnd(0L) }
 
-    /** Odmor je istekao sam od sebe: alarm (zvuk / notifikacija) se ne otkazuje. */
-    fun finished() { endsAt = 0L }
+    /** Odmor je istekao sam od sebe: alarm se ne otkazuje, on javlja kraj. */
+    fun expire() { endsAt = 0L }
 
     /** Nova podrazumevana vrednost; ako tece odmor sa starom vrednoscu, prilagodi ga. */
     fun setDefault(sec: Int) {

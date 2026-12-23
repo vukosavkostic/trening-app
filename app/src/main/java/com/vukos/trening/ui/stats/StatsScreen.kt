@@ -203,9 +203,11 @@ fun StatsScreen(onBack: () -> Unit) {
                     val days = (0..6).map { from.plusDays(it.toLong()) }
                     val values = days.map { d -> dates.count { it == d } }
                     val total = values.sum()
+                    // Cilj se broji po danima sa treningom.
+                    val active = values.count { it > 0 }
                     WorkoutsCard(
                         title = tr("Treninzi po danima", "Workouts by day"),
-                        badge = if (total >= goal) tr("Cilj ispunjen $total/$goal", "Goal met $total/$goal") else tr("Cilj $total/$goal", "Goal $total/$goal"),
+                        badge = if (active >= goal) tr("Cilj ispunjen $active/$goal", "Goal met $active/$goal") else tr("Cilj $active/$goal", "Goal $active/$goal"),
                         hero = "$total" to tr("treninga", "workouts"),
                         values = values, labels = WEEKDAY_SHORT, captions = days.map { it.srLong().replaceFirstChar { c -> c.uppercase() } },
                         highlight = days.indexOf(today),
@@ -216,7 +218,8 @@ fun StatsScreen(onBack: () -> Unit) {
                 Period.MONTH -> {
                     // Nedelje (pon-ned) koje pocinju u izabranom mesecu ili ga preklapaju.
                     val weeks = generateSequence(TrainingStats.weekStart(from)) { it.plusWeeks(1) }.takeWhile { !it.isAfter(to) }.toList()
-                    val values = weeks.map { w -> dates.count { !it.isBefore(w) && !it.isAfter(w.plusDays(6)) } }
+                    // Dani sa treningom po nedelji (vise treninga istog dana je jedan).
+                    val values = weeks.map { w -> dates.distinct().count { !it.isBefore(w) && !it.isAfter(w.plusDays(6)) } }
                     val elapsed = weeks.indices.filter { !weeks[it].isAfter(today) }.map { values[it] }
                     val onGoal = weeks.indices.count { values[it] >= goal }
                     val total = dates.count { !it.isBefore(from) && !it.isAfter(to) }

@@ -165,7 +165,6 @@ fun JournalScreen(onOpenWorkout: (String) -> Unit, onOpenBodyDay: (LocalDate) ->
                     RoundButton(Icons.Filled.BarChart, tr("Statistika", "Statistics"), Ds.s1, Ds.ink, 40.dp, onOpenStats)
                 }
             }
-            item { com.vukos.trening.ui.coach.CoachTips(max = 3, refreshKey = workouts.size) }
             item {
                 JournalCalendar(
                     markers = markers, selected = selected, month = ym,

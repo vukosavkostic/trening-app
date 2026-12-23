@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Exercise::class, Routine::class, RoutineExercise::class, Workout::class, WorkoutSet::class,
         BodyEntry::class, BodyPhoto::class, FoodEntry::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -25,14 +25,26 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         fun create(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, NAME).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+            Room.databaseBuilder(context, AppDatabase::class.java, NAME).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
 
         const val NAME = "trening.db"
 
-        /** v4: vreme stikliranja seta i stvarna pauza pre seta. */
+        /**
+         * v5: vreme stikliranja seta. Verzija 0.24 sa druge grane je u v4 vec dodala doneAt,
+         * pa se kolona dodaje samo ako je nema (obe v4 baze stizu do iste v5).
+         */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val cols = mutableSetOf<String>()
+                db.query("PRAGMA table_info(workout_set)").use { c -> while (c.moveToNext()) cols += c.getString(c.getColumnIndexOrThrow("name")) }
+                if ("restSec" !in cols) db.execSQL("ALTER TABLE workout_set ADD COLUMN restSec INTEGER")
+                if ("doneAt" !in cols) db.execSQL("ALTER TABLE workout_set ADD COLUMN doneAt INTEGER")
+            }
+        }
+
+        /** v4: stvarna pauza posle seta. */
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE workout_set ADD COLUMN doneAt INTEGER")
                 db.execSQL("ALTER TABLE workout_set ADD COLUMN restSec INTEGER")
             }
         }

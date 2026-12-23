@@ -220,6 +220,7 @@ private fun AppRoot(openRequest: String?, onOpenHandled: () -> Unit) {
                     onStart = { startWorkout(it) },
                     onOpenStats = { nav.navigate("stats") },
                     onNotionGuide = { nav.navigate("notion_help") },
+                    onOpenCoach = { nav.navigate("coach") },
                 )
             }
             composable("routine/{id}") { e ->
@@ -245,6 +246,7 @@ private fun AppRoot(openRequest: String?, onOpenHandled: () -> Unit) {
                     onNotion = { nav.navigate("settings_notion") },
                     onBackup = { nav.navigate("settings_backup") },
                     onGoals = { nav.navigate("settings_goals") },
+                    onCoach = { nav.navigate("settings_coach") },
                     onReminders = { nav.navigate("supp_reminders") },
                     onHelp = { nav.navigate("notion_help") },
                 )
@@ -252,6 +254,10 @@ private fun AppRoot(openRequest: String?, onOpenHandled: () -> Unit) {
             composable("settings_notion") {
                 com.vukos.trening.ui.settings.NotionSettingsScreen(onBack = { nav.popBackStack() }, onHelp = { nav.navigate("notion_help") })
             }
+            composable("settings_coach") {
+                com.vukos.trening.ui.coach.OnlineCoachSettingsScreen(onBack = { nav.popBackStack() }, onGoal = { nav.navigate("settings_goal") })
+            }
+            composable("settings_goal") { com.vukos.trening.ui.coach.TrainingGoalScreen(onBack = { nav.popBackStack() }) }
             composable("settings_backup") { com.vukos.trening.ui.settings.BackupScreen(onBack = { nav.popBackStack() }) }
             composable("settings_goals") { com.vukos.trening.ui.settings.GoalsScreen(onBack = { nav.popBackStack() }) }
             composable(Tab.BODY.route) {
@@ -263,6 +269,7 @@ private fun AppRoot(openRequest: String?, onOpenHandled: () -> Unit) {
                     onCompare = { nav.navigate("body_compare") },
                 )
             }
+            composable("coach") { com.vukos.trening.ui.coach.CoachScreen(onBack = { nav.popBackStack() }) }
             composable("stats") { com.vukos.trening.ui.stats.StatsScreen(onBack = { nav.popBackStack() }) }
             composable("body_compare?after={after}", arguments = listOf(androidx.navigation.navArgument("after") { defaultValue = "" })) { e ->
                 com.vukos.trening.ui.body.BodyCompareScreen(onBack = { nav.popBackStack() }, afterId = e.arguments?.getString("after")?.takeIf { it.isNotEmpty() })

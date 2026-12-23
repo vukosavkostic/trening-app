@@ -17,25 +17,6 @@ object WorkoutMath {
 
     fun doneCount(sets: List<WorkoutSet>) = sets.count(::isLogged)
 
-    /** Pauza duza od ovoga nije odmor izmedju setova (pauza u treningu, zaboravljen set...). */
-    const val MAX_REST_SEC = 15 * 60
-
-    /**
-     * Procena trajanja samog seta (s): ~3 s po ponavljanju, 10-60 s. Pauza = vreme od prethodnog
-     * stikliranog seta do ovog, umanjeno za trajanje ovog seta.
-     */
-    fun setDurationSec(reps: Int?): Int = ((reps ?: 8) * 3).coerceIn(10, 60)
-
-    /**
-     * Stvarna pauza pre seta koji se upravo stiklira u [now]: od poslednjeg stikliranog seta u treningu.
-     * null za prvi set ili ako je razmak predug.
-     */
-    fun restBefore(others: List<WorkoutSet>, reps: Int?, now: Long): Int? {
-        val last = others.filter { !it.deleted && it.done }.mapNotNull { it.doneAt }.filter { it <= now }.maxOrNull() ?: return null
-        val sec = ((now - last) / 1000).toInt() - setDurationSec(reps)
-        return if (sec > MAX_REST_SEC) null else sec.coerceAtLeast(0)
-    }
-
     /** Korak povecanja tezine kod automatske progresije. */
     const val PROGRESSION_STEP_KG = 2.5
 
@@ -192,16 +173,6 @@ object WorkoutRepo {
     }
 
     suspend fun updateSet(set: WorkoutSet) = dao.upsertSet(set.copy(updatedAt = System.currentTimeMillis(), dirty = true))
-
-    /** Stiklira set: pamti vreme i stvarnu pauzu od prethodnog stikliranog seta. */
-    suspend fun checkSet(set: WorkoutSet) {
-        val now = System.currentTimeMillis()
-        val others = dao.getSets(set.workoutId).filter { it.id != set.id }
-        updateSet(set.copy(done = true, doneAt = now, restSec = WorkoutMath.restBefore(others, set.reps, now)))
-    }
-
-    /** Skida kvacicu: vreme i pauza se brisu. */
-    suspend fun uncheckSet(set: WorkoutSet) = updateSet(set.copy(done = false, doneAt = null, restSec = null))
 
     /** Brise set i prenumerise ostale setove te vezbe (1, 2, 3...). */
     suspend fun deleteSet(set: WorkoutSet) {

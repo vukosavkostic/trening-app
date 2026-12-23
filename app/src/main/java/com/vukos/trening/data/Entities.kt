@@ -116,10 +116,10 @@ data class WorkoutSet(
     val done: Boolean = false,
     /** normal / warmup / drop / failure (vidi [SetType]). */
     @ColumnInfo(defaultValue = "normal") val setType: String = SetType.NORMAL,
-    /** Trenutak kada je set stikliran (ms); null = nije stikliran u aplikaciji. */
-    val doneAt: Long? = null,
-    /** Stvarna pauza pre ovog seta (s), izmerena pri stikliranju; null = prvi set ili nepoznato. */
+    /** Stvarna pauza posle ovog seta (s), do sledeceg seta iste vezbe; null = nije izmerena. */
     val restSec: Int? = null,
+    /** Kada je set stikliran (ms); null = nije stikliran ili je unet pre verzije 0.25. */
+    val doneAt: Long? = null,
     val notionPageId: String? = null,
     val updatedAt: Long = System.currentTimeMillis(),
     val dirty: Boolean = true,

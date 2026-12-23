@@ -1,5 +1,7 @@
 package com.vukos.trening.reminders
 
+import com.vukos.trening.i18n.tr
+
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationChannel
@@ -17,112 +19,73 @@ import android.os.Vibrator
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.vukos.trening.MainActivity
 import com.vukos.trening.R
-import com.vukos.trening.TreningApp
-import com.vukos.trening.i18n.tr
-import com.vukos.trening.ui.workout.RestTimer
 
 /**
- * Kraj odmora izmedju setova: tacan alarm u trenutku kraja odmora.
- *  - aplikacija u pozadini / ekran zakljucan: notifikacija sa zvukom i vibracijom
- *  - aplikacija otvorena: samo zvuk i vibracija (bez trake preko ekrana treninga)
- * Alarm se ponovo zakazuje pri svakoj promeni odmora (+15s, -15s, preskoci, novi set).
+ * Kraj pauze izmedju setova: tacan alarm, pa notifikacija sa zvukom i vibracijom.
+ * Radi i kad je ekran zakljucan ili je aplikacija u pozadini. Bez dozvole za notifikacije
+ * telefon samo zavibrira i pusti zvuk.
  */
 object RestAlarm {
     const val CHANNEL = "rest_end"
-    private const val NOTIF_ID = 30
-    private const val EXTRA_END = "end"
-    private val VIBRATION = longArrayOf(0, 400, 200, 400)
+    private const val NOTIFICATION_ID = 40
+    private val PATTERN = longArrayOf(0, 350, 150, 350)
 
     fun createChannel(context: Context) {
-        val ch = NotificationChannel(CHANNEL, tr("Kraj odmora", "Rest finished"), NotificationManager.IMPORTANCE_HIGH).apply {
-            description = tr("Zvuk i vibracija kada istekne odmor između setova", "Sound and vibration when the rest between sets is over")
+        val ch = NotificationChannel(CHANNEL, tr("Kraj pauze", "Rest finished"), NotificationManager.IMPORTANCE_HIGH).apply {
             enableVibration(true)
-            vibrationPattern = VIBRATION
+            vibrationPattern = PATTERN
             setSound(
                 RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build(),
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
             )
         }
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
     }
 
-    /** Zakazuje alarm za [endsAt] (ms), ili ga otkazuje ako je 0. */
-    fun sync(context: Context, endsAt: Long) {
-        cancelNotification(context)
+    /** Zakazuje kraj pauze u trenutku [endsAt] (ms); 0 otkazuje alarm. */
+    fun schedule(context: Context, endsAt: Long) {
         val am = context.getSystemService(AlarmManager::class.java)
-        if (endsAt == 0L) { am.cancel(pending(context, 0L)); return }
-        val pi = pending(context, endsAt)
+        val pi = pending(context)
+        am.cancel(pi)
+        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        if (endsAt == 0L) return
         if (SupplementReminders.exactAllowed(context)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endsAt, pi)
         else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endsAt, pi)
     }
 
-    private fun pending(context: Context, endsAt: Long): PendingIntent = PendingIntent.getBroadcast(
-        context, NOTIF_ID, Intent(context, RestEndReceiver::class.java).putExtra(EXTRA_END, endsAt),
+    private fun pending(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        context, 40, Intent(context, RestAlarmReceiver::class.java),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    fun cancelNotification(context: Context) = NotificationManagerCompat.from(context).cancel(NOTIF_ID)
-
-    internal fun onAlarm(context: Context, end: Long) {
-        // Odmor je u medjuvremenu promenjen (ako proces jos zivi): taj alarm vise ne vazi.
-        val current = RestTimer.endsAt
-        if (current != 0L && current != end) return
-        if (TreningApp.inForeground) playInApp(context) else notify(context)
-    }
-
-    /** Kanal iskljucen u podesavanjima telefona = bez zvuka i u aplikaciji. */
-    private fun channelEnabled(context: Context): Boolean {
-        val nm = context.getSystemService(NotificationManager::class.java)
-        return (nm.getNotificationChannel(CHANNEL)?.importance ?: NotificationManager.IMPORTANCE_HIGH) != NotificationManager.IMPORTANCE_NONE
-    }
-
-    private fun playInApp(context: Context) {
-        if (!channelEnabled(context)) return
-        val nm = context.getSystemService(NotificationManager::class.java)
-        val ch = nm.getNotificationChannel(CHANNEL)
-        val uri = ch?.sound ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        runCatching {
-            RingtoneManager.getRingtone(context, uri)?.apply {
-                audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build()
-                play()
+    fun fire(context: Context) {
+        val allowed = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (allowed && NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+            val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+                PendingIntent.getActivity(context, 41, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             }
+            val n = NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(tr("Pauza je gotova", "Rest is over"))
+                .setContentText(tr("Vreme je za sledeći set.", "Time for your next set."))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setVibrate(PATTERN)
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .setTimeoutAfter(60_000)
+                .build()
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, n)
+        } else {
+            context.getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(PATTERN, -1))
+            runCatching { RingtoneManager.getRingtone(context, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))?.play() }
         }
-        if (ch?.shouldVibrate() != false) runCatching {
-            context.getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(VIBRATION, -1))
-        }
-    }
-
-    private fun notify(context: Context) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-        // Vraca postojeci zadatak (trening u toku) u prvi plan.
-        val open = PendingIntent.getActivity(
-            context, NOTIF_ID,
-            Intent(context, MainActivity::class.java)
-                .setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val n = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(tr("Odmor je gotov", "Rest is over"))
-            .setContentText(tr("Vreme je za sledeći set 💪", "Time for your next set 💪"))
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setVibrate(VIBRATION)
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .setTimeoutAfter(2 * 60_000L)
-            .build()
-        NotificationManagerCompat.from(context).notify(NOTIF_ID, n)
     }
 }
 
-class RestEndReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        RestAlarm.onAlarm(context, intent.getLongExtra("end", 0L))
-    }
+class RestAlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = RestAlarm.fire(context)
 }

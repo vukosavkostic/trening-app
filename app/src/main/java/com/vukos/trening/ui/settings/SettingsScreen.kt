@@ -367,6 +367,7 @@ fun SettingsScreen(
     onBackup: () -> Unit,
     onGoals: () -> Unit,
     onReminders: () -> Unit,
+    onCoach: () -> Unit = {},
     onHelp: () -> Unit,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -400,11 +401,14 @@ fun SettingsScreen(
             DsRow(tr("Ciljevi", "Goals"), goals, onClick = onGoals)
             DsRow(tr("Podrazumevani odmor", "Default rest"), com.vukos.trening.ui.workout.RestTimer.mmss(restDefault), divider = false) { sheet = "rest" }
         }
+        DsGroup("Coach") {
+            DsRow(tr("Online coach", "Online coach"), if (settings.onlineCoach && settings.anthropicKey != null) tr("Uključen", "On") else tr("Isključen", "Off"), divider = false, onClick = onCoach)
+        }
         DsGroup(tr("Podaci", "Data")) {
             DsRow("Notion", if (settings.notionConfigured) tr("Povezano", "Connected") else tr("Nije povezano", "Not connected"), onClick = onNotion)
             DsRow(
                 tr("Rezervna kopija", "Backup"),
-                if (backupAt == 0L) tr("Nikad", "Never") else java.time.Instant.ofEpochMilli(backupAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate().srRelative(),
+                if (backupAt == 0L) tr("Nikad", "Never") else java.time.Instant.ofEpochMilli(backupAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate().srRelative().replaceFirstChar { it.uppercase() },
                 divider = false, onClick = onBackup,
             )
         }

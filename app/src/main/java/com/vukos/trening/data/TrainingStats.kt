@@ -47,9 +47,12 @@ object TrainingStats {
         return out.toList().sortedByDescending { it.second }
     }
 
-    /** Broj treninga po nedeljama (poslednjih [weeks] nedelja, najstarija prva). */
+    /**
+     * Broj dana sa treningom po nedeljama (poslednjih [weeks] nedelja, najstarija prva).
+     * Vise treninga istog dana (npr. Core pa Push) je jedan trening za nedeljni cilj.
+     */
     fun weeklyCounts(dates: List<LocalDate>, today: LocalDate, weeks: Int = 12): List<Pair<LocalDate, Int>> {
-        val byWeek = dates.groupingBy { weekStart(it) }.eachCount()
+        val byWeek = dates.distinct().groupingBy { weekStart(it) }.eachCount()
         val cur = weekStart(today)
         return (weeks - 1 downTo 0).map { k -> cur.minusWeeks(k.toLong()).let { it to (byWeek[it] ?: 0) } }
     }
@@ -65,7 +68,8 @@ object TrainingStats {
      */
     fun streak(dates: List<LocalDate>, goal: Int, today: LocalDate): Int {
         if (goal <= 0) return 0
-        val byWeek = dates.groupingBy { weekStart(it) }.eachCount()
+        // Cilj se broji po danima: vise treninga istog dana je jedan.
+        val byWeek = dates.distinct().groupingBy { weekStart(it) }.eachCount()
         var week = weekStart(today)
         var n = 0
         if ((byWeek[week] ?: 0) >= goal) n++
