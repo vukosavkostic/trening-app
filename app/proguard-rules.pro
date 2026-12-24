@@ -5,3 +5,7 @@
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn java.beans.**
 -dontwarn org.joda.time.**
+
+# Citljiv opis greske posle pada (imena klasa i brojevi redova).
+-dontobfuscate
+-keepattributes SourceFile,LineNumberTable

@@ -148,7 +148,9 @@ fun ActiveWorkoutScreen(
     val db = TreningApp.instance.db
     val scope = rememberCoroutineScope()
     val workout by remember(workoutId) { db.workouts().observe(workoutId) }.collectAsStateWithLifecycle(null)
-    val sets by remember(workoutId) { db.workouts().observeSets(workoutId) }.collectAsStateWithLifecycle(emptyList())
+    // null dok baza ne vrati setove (npr. pri povratku sa liste vezbi), da se ne bi mislilo da trening nema vezbi.
+    val loadedSets by remember(workoutId) { db.workouts().observeSets(workoutId) }.collectAsStateWithLifecycle<List<WorkoutSet>?>(null)
+    val sets = loadedSets.orEmpty()
     val exercises by remember { db.exercises().observeAll() }.collectAsStateWithLifecycle(emptyList())
     val byId = remember(exercises) { exercises.associateBy { it.id } }
     val previous = remember { mutableStateMapOf<String, List<WorkoutSet>>() }
@@ -228,7 +230,8 @@ fun ActiveWorkoutScreen(
     var exIdx by rememberSaveable { mutableIntStateOf(0) }
     // Posle dodavanja vezbi prikazi prvu novu.
     var lastCount by rememberSaveable { mutableIntStateOf(-1) }
-    LaunchedEffect(positions.size) {
+    LaunchedEffect(positions.size, loadedSets == null) {
+        if (loadedSets == null) return@LaunchedEffect
         if (lastCount >= 0 && positions.size > lastCount) exIdx = lastCount
         lastCount = positions.size
     }

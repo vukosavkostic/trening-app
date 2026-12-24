@@ -90,7 +90,12 @@ class MainActivity : ComponentActivity() {
                     )
                     onDispose {}
                 }
-                AppRoot(openRequest.value) { openRequest.value = null }
+                // Posle pada: prvo opis greske (pre bilo kog ekrana koji bi mogao opet da padne).
+                val crashState = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.vukos.trening.CrashLog.read(this@MainActivity)) }
+                val report = crashState.value
+                if (report != null) com.vukos.trening.ui.common.CrashReport(report) {
+                    com.vukos.trening.CrashLog.clear(this@MainActivity); crashState.value = null
+                } else AppRoot(openRequest.value) { openRequest.value = null }
             }
         }
     }
