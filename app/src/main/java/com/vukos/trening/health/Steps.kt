@@ -5,6 +5,7 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.request.AggregateRequest
+import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import java.time.LocalDate
 import java.time.ZoneId
@@ -22,10 +23,22 @@ object Steps {
         HealthConnectClient.getOrCreate(ctx).permissionController.getGrantedPermissions().containsAll(permissions)
     }.getOrDefault(false)
 
-    /** Ukupno koraka za dan (Health Connect sam spaja izvore bez duplog brojanja), null ako citanje ne uspe. */
+    /**
+     * Koraci za dan, null ako citanje ne uspe. Zbir Health Connect-a racuna samo aplikacije sa liste prioriteta,
+     * pa se uzima i zbir svake aplikacije posebno (npr. Samsung Health) i prikazuje veci broj, bez sabiranja izvora.
+     */
     suspend fun forDay(ctx: Context, day: LocalDate): Long? = runCatching {
         val zone = ZoneId.systemDefault()
         val range = TimeRangeFilter.between(day.atStartOfDay(zone).toInstant(), day.plusDays(1).atStartOfDay(zone).toInstant())
-        HealthConnectClient.getOrCreate(ctx).aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), range))[StepsRecord.COUNT_TOTAL] ?: 0L
+        val client = HealthConnectClient.getOrCreate(ctx)
+        val total = client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), range))[StepsRecord.COUNT_TOTAL] ?: 0L
+        val perApp = mutableMapOf<String, Long>()
+        var token: String? = null
+        do {
+            val page = client.readRecords(ReadRecordsRequest(StepsRecord::class, range, pageSize = 5000, pageToken = token))
+            page.records.forEach { perApp.merge(it.metadata.dataOrigin.packageName, it.count, Long::plus) }
+            token = page.pageToken
+        } while (token != null)
+        maxOf(total, perApp.values.maxOrNull() ?: 0L)
     }.getOrNull()
 }
