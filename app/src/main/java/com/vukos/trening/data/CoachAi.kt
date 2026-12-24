@@ -175,9 +175,9 @@ object CoachAi {
         val failure = sets.count { it.setType == SetType.FAILURE }
         if (sets.isNotEmpty()) fact("failure", tr("Setovi do otkaza, poslednjih $WEEKS nedelja", "Sets to failure, last $WEEKS weeks"), "$failure od ${sets.size}".let { if (Lang.en) "$failure of ${sets.size}" else it })
 
-        // Vezbe: najvise 15 najcescih
+        // Vezbe: najvise 30 najcescih
         val byEx = sets.groupBy { it.exerciseId }
-        val topEx = byEx.keys.sortedByDescending { id -> byEx.getValue(id).map { it.workoutId }.distinct().size }.take(15)
+        val topEx = byEx.keys.sortedByDescending { id -> byEx.getValue(id).map { it.workoutId }.distinct().size }.take(30)
         val exJson = JSONArray()
         topEx.forEachIndexed { i, id ->
             val ex = exercises[id] ?: return@forEachIndexed
