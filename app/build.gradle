@@ -15,8 +15,8 @@ android {
         applicationId 'com.vukos.trening'
         minSdk 28   // ImageDecoder (EXIF rotacija slika)
         targetSdk 34
-        versionCode 30
-        versionName '0.30'
+        versionCode 31
+        versionName '0.31'
     }
     // Release kljuc i lozinka su van repozitorijuma: ~/.gradle/gradle.properties
     // (TRENING_STORE_FILE, TRENING_STORE_PASSWORD). Bez njih se koristi debug kljuc.

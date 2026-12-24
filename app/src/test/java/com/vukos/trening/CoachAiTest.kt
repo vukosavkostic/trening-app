@@ -38,6 +38,30 @@ class CoachAiTest {
         assertTrue("\"routine_exercise_id\":\"ri\"" in s.json)
     }
 
+    @Test fun summaryHasAllDataTheUserShares() {
+        val noted = workouts.mapIndexed { i, w -> if (i == 0) w.copy(notes = "Rame boli") else w }
+        val rested = sets.map { it.copy(restSec = 120) }
+        val body = (0..20).map { com.vukos.trening.data.BodyEntry(epochDay = today.minusDays(it * 30L).toEpochDay(), weightKg = 80.0 + it, notes = if (it == 0) "Jutro" else "") }
+        val food = listOf(
+            com.vukos.trening.data.FoodEntry(epochDay = today.toEpochDay(), meal = "Ručak", text = "Piletina i pirinač", kcal = 650, proteinG = 45),
+            com.vukos.trening.data.FoodEntry(epochDay = today.toEpochDay(), meal = com.vukos.trening.data.Supplements.MEAL, text = "Kreatin 5 g"),
+            com.vukos.trening.data.FoodEntry(epochDay = today.minusDays(20).toEpochDay(), meal = "Ručak", text = "Staro"),
+        )
+        val steps = (0L..9L).associate { today.minusDays(it) to 8000L + it }
+        val s = CoachAi.summary(today, noted, rested, mapOf(bench.id to bench.copy(notes = "Lopatice skupljene")), listOf(routine), listOf(item.copy(notes = "Polako dole")),
+            body, food, "muscle", 3, emptyList(), zone = zone, steps = steps)
+        val j = JSONObject(s.json)
+        assertEquals(21, j.getJSONArray("body_weight").length())
+        assertEquals(21, s.checkIns)
+        assertTrue("Rame boli" in s.json && "Lopatice skupljene" in s.json && "Polako dole" in s.json && "Jutro" in s.json)
+        assertTrue("Piletina i pirinač" in s.json && "Kreatin 5 g" in s.json && "\"supplement\"" in s.json)
+        assertTrue("Staro" !in s.json)
+        assertTrue("80x10/r120" in j.getJSONArray("workouts").getJSONObject(0).toString())
+        assertEquals(10, j.getJSONArray("steps").length())
+        assertEquals(10, s.stepDays)
+        assertTrue(s.facts.containsKey("steps_avg"))
+    }
+
     private fun change(kg: Double, sets: Int = 3, id: String = "ri") =
         JSONObject().put("apply", true).put("routine_exercise_id", id).put("sets", sets).put("reps_min", 6).put("reps_max", 8).put("kg", kg)
 

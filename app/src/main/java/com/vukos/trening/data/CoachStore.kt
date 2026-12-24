@@ -85,8 +85,13 @@ object CoachStore {
         val food = db.food().observeRecent().first()
         val today = LocalDate.now()
         val local = Coach.weekly(today, workouts, sets, exercises, body, food)
+        // Koraci poslednjih 30 dana (koliko Health Connect daje), samo ako je povezan.
+        val ctx = TreningApp.instance
+        val steps = if (com.vukos.trening.health.Steps.available(ctx) && com.vukos.trening.health.Steps.granted(ctx))
+            (0L until 30L).mapNotNull { d -> today.minusDays(d).let { day -> com.vukos.trening.health.Steps.forDay(ctx, day)?.takeIf { it > 0 }?.let { day to it } } }.toMap()
+        else emptyMap()
         val s = CoachAi.summary(today, workouts, sets, exercises, routines, items, body, food, settings.trainingGoal, settings.weeklyGoal, local, current,
-            catalog = if (withCatalog) exercises.values else emptyList())
+            catalog = if (withCatalog) exercises.values else emptyList(), steps = steps)
         val finished = workouts.filter { it.finishedAt != null }
         val lastKg: (String) -> Double? = { exId -> ExerciseStats.sessions(exId, finished, sets).lastOrNull()?.heaviest?.takeIf { it > 0 } }
         return Triple(s, exercises, lastKg)

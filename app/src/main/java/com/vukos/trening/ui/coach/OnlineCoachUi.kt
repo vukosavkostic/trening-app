@@ -230,14 +230,18 @@ fun OnlineCoachSettingsScreen(onBack: () -> Unit, onGoal: () -> Unit) {
                     fontSize = 15.sp, lineHeight = 21.sp, color = Ds.ink)
                 val c = counts
                 Group {
-                    Row2(tr("Treninzi", "Workouts"), tr("Datum, trajanje, plan", "Date, length, plan")) {
+                    Row2(tr("Treninzi", "Workouts"), tr("Datum, trajanje, plan, beleška", "Date, length, plan, note")) {
                         Text(tr("${CoachAi.WEEKS} nedelja", "${CoachAi.WEEKS} weeks"), fontSize = 15.sp, color = Ds.sub)
                     }
                     Row2(tr("Setovi i pauze", "Sets and rests"), tr("Težina, ponavljanja, tip, pauza", "Weight, reps, type, rest")) {
                         Text(c?.let { tr("${it.sets} setova", "${it.sets} sets") } ?: "", fontSize = 15.sp, color = Ds.sub)
                     }
-                    Row2(tr("Kilaža", "Body weight")) { Text(c?.let { tr("${it.checkIns} merenja", "${it.checkIns} check-ins") } ?: "", fontSize = 15.sp, color = Ds.sub) }
-                    Row2(tr("Ishrana", "Food"), divider = false) { Text(tr("Proteini i kcal", "Protein and kcal"), fontSize = 15.sp, color = Ds.sub) }
+                    Row2(tr("Kilaža", "Body weight"), tr("Sva merenja", "All check-ins")) { Text(c?.let { tr("${it.checkIns} merenja", "${it.checkIns} check-ins") } ?: "", fontSize = 15.sp, color = Ds.sub) }
+                    Row2(tr("Ishrana", "Food"), tr("Obroci i suplementi", "Meals and supplements")) {
+                        Text(tr("${CoachAi.FOOD_DAYS} dana", "${CoachAi.FOOD_DAYS} days"), fontSize = 15.sp, color = Ds.sub)
+                    }
+                    Row2(tr("Beleške", "Notes"), tr("Uz trening, vežbu, plan i merenje", "On workouts, exercises, plans and check-ins")) {}
+                    Row2(tr("Koraci", "Steps"), divider = false) { Text(c?.let { tr("${it.stepDays} dana", "${it.stepDays} days") } ?: "", fontSize = 15.sp, color = Ds.sub) }
                 }
                 Text(tr("Uslovi korišćenja Anthropic API-ja", "Anthropic API terms"),
                     Modifier.clip(RoundedCornerShape(8.dp)).clickable {
