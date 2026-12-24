@@ -54,6 +54,8 @@ data class CoachSummary(
     val historyDays: Int,
     /** Vezbe koje coach sme da stavi u nov plan. */
     val catalogIds: Set<String> = emptySet(),
+    /** Broj dana sa koracima iz Health Connect. */
+    val stepDays: Int = 0,
 )
 
 /**
@@ -63,6 +65,8 @@ data class CoachSummary(
 object CoachAi {
     const val MODEL = "claude-haiku-5-5"
     const val WEEKS = 10
+    /** Koliko dana obroka i suplemenata ide u sazetak. */
+    const val FOOD_DAYS = 14
     const val MIN_DAYS = 28
     const val MAX_TIPS = 3
     /** Ograda: najveci skok tezine i najvise setova nedeljno po misicu. */
@@ -131,11 +135,14 @@ object CoachAi {
         zone: ZoneId = ZoneId.systemDefault(),
         /** Za pitanja: katalog vezbi iz baze, da bi coach mogao da predlozi nov plan. */
         catalog: Collection<Exercise> = emptyList(),
+        /** Koraci po danu iz Health Connect (prazno ako nije povezan). */
+        steps: Map<LocalDate, Long> = emptyMap(),
     ): CoachSummary {
         val from = today.minusWeeks(WEEKS.toLong())
         val finished = workouts.filter { it.finishedAt != null && !it.deleted && !JournalStats.dateOf(it, zone).isBefore(from) }
         val ids = finished.map { it.id }.toSet()
         val sets = doneSets.filter { it.workoutId in ids && it.done && WorkoutMath.isWorking(it) }
+        val allDone = doneSets.filter { it.workoutId in ids && it.done && !it.deleted }
         val facts = linkedMapOf<String, Fact>()
         fun fact(id: String, label: String, value: String) { facts[id] = Fact(id, label, value) }
 
@@ -168,9 +175,9 @@ object CoachAi {
         val failure = sets.count { it.setType == SetType.FAILURE }
         if (sets.isNotEmpty()) fact("failure", tr("Setovi do otkaza, poslednjih $WEEKS nedelja", "Sets to failure, last $WEEKS weeks"), "$failure od ${sets.size}".let { if (Lang.en) "$failure of ${sets.size}" else it })
 
-        // Vezbe: najvise 15 najcescih
+        // Vezbe: najvise 30 najcescih
         val byEx = sets.groupBy { it.exerciseId }
-        val topEx = byEx.keys.sortedByDescending { id -> byEx.getValue(id).map { it.workoutId }.distinct().size }.take(15)
+        val topEx = byEx.keys.sortedByDescending { id -> byEx.getValue(id).map { it.workoutId }.distinct().size }.take(30)
         val exJson = JSONArray()
         topEx.forEachIndexed { i, id ->
             val ex = exercises[id] ?: return@forEachIndexed
@@ -191,7 +198,7 @@ object CoachAi {
             val rests = sessions.takeLast(3).flatMap { it.sets.mapNotNull { s -> s.restSec } }
             if (rests.size >= 2) fact("${key}_rest", tr("${ex.name}, prosečna pauza", "${ex.name}, average rest"), "${rests.average().roundToInt()} s")
             exJson.put(JSONObject().put("id", id).put("name", ex.name).put("muscle", ex.primaryMuscle).put("equipment", ex.equipment)
-                .put("track", ex.trackType).put("facts_prefix", key)
+                .put("track", ex.trackType).put("facts_prefix", key).put("note", ex.notes)
                 .put("sessions", JSONArray(sessions.takeLast(6).map { s ->
                     JSONObject().put("date", s.date.toString()).put("sets", s.sets.joinToString(" ") { st ->
                         (if (ex.trackType == TrackType.WEIGHT) "${WorkoutMath.fmtKg(st.weightKg)}x" else "") + "${st.reps ?: 0}" +
@@ -215,6 +222,11 @@ object CoachAi {
         val kcalDays = foodByDay.mapValues { (_, f) -> f.sumOf { it.kcal ?: 0 } }.filterValues { it > 0 }
         if (kcalDays.size >= 3) fact("kcal_avg", tr("Kalorije, prosek dnevno", "Calories, daily average"), "${kcalDays.values.average().roundToInt()} kcal")
 
+        // Koraci: prosek poslednjih 7 punih dana
+        val stepDays = (1..7).mapNotNull { steps[today.minusDays(it.toLong())] }.filter { it > 0 }
+        if (stepDays.size >= 3) fact("steps_avg", tr("Koraci, prosek dnevno", "Steps, daily average"), "${stepDays.average().roundToInt()}")
+        steps[today]?.let { fact("steps_today", tr("Koraci danas", "Steps today"), "$it") }
+
         // Aktivni planovi iz "Moji planovi", u redosledu rotacije
         val items = planItems.filter { pi -> routines.any { it.id == pi.routineId && !it.deleted } }
         val active = routines.filter { !it.deleted }.sortedBy { it.sortOrder }
@@ -230,7 +242,7 @@ object CoachAi {
                 .put("items", JSONArray(items.filter { it.routineId == r.id }.sortedBy { it.position }.map { pi ->
                 JSONObject().put("routine_exercise_id", pi.id).put("exercise", exercises[pi.exerciseId]?.name ?: "?")
                     .put("sets", pi.targetSets).put("reps_min", pi.repsMin ?: JSONObject.NULL).put("reps_max", pi.repsMax ?: JSONObject.NULL)
-                    .put("kg", pi.targetKg ?: JSONObject.NULL)
+                    .put("kg", pi.targetKg ?: JSONObject.NULL).put("note", pi.notes)
             }))
         })
 
@@ -243,11 +255,30 @@ object CoachAi {
             .put("facts", JSONArray(facts.values.map { JSONObject().put("id", it.id).put("label", it.label).put("value", it.value) }))
             .put("workouts", JSONArray(finished.sortedBy { it.startedAt }.map { w ->
                 JSONObject().put("date", JournalStats.dateOf(w, zone).toString()).put("minutes", ((w.finishedAt!! - w.startedAt) / 60_000))
-                    .put("plan", w.name)
+                    .put("plan", w.name).put("note", w.notes)
+                    .put("exercises", JSONArray(allDone.filter { it.workoutId == w.id }.sortedWith(compareBy({ it.exercisePosition }, { it.setIndex }))
+                        .groupBy { it.exercisePosition }.values.map { ss ->
+                            val ex = exercises[ss.first().exerciseId]
+                            JSONObject().put("exercise", ex?.name ?: "?").put("sets", ss.joinToString(" ") { st ->
+                                (if (st.setType == SetType.WARMUP) "W" else "") +
+                                    (if (ex?.trackType != TrackType.REPS && ex?.trackType != TrackType.TIME) "${WorkoutMath.fmtKg(st.weightKg)}x" else "") + "${st.reps ?: 0}" +
+                                    (if (st.setType == SetType.FAILURE) "F" else "") + (if (st.setType == SetType.DROP) "D" else "") +
+                                    (st.restSec?.let { r -> "/r$r" } ?: "")
+                            })
+                        }))
             }))
             .put("exercises", exJson)
             .put("plans", plans)
             .put("local_tips", JSONArray(localTips.map { it.title }))
+            .put("body_weight", JSONArray(bw.map { JSONObject().put("date", LocalDate.ofEpochDay(it.epochDay).toString()).put("kg", it.weightKg).put("note", it.notes) }))
+            .put("food", JSONArray(food.filter { !it.deleted && it.epochDay >= today.minusDays(FOOD_DAYS - 1L).toEpochDay() && it.epochDay <= today.toEpochDay() }
+                .sortedWith(compareBy({ it.epochDay }, { it.createdAt })).groupBy { it.epochDay }.map { (day, ff) ->
+                    JSONObject().put("date", LocalDate.ofEpochDay(day).toString()).put("items", JSONArray(ff.map { f ->
+                        JSONObject().put("meal", if (f.meal == Supplements.MEAL) "supplement" else f.meal).put("name", f.text)
+                            .put("kcal", f.kcal ?: JSONObject.NULL).put("protein_g", f.proteinG ?: JSONObject.NULL)
+                    }))
+                }))
+            .put("steps", JSONArray(steps.entries.sortedBy { it.key }.map { JSONObject().put("date", it.key.toString()).put("steps", it.value) }))
         if (catalog.isNotEmpty()) {
             // Samo oprema koju korisnik vec koristi (plus sopstvena tezina), da sazetak ostane mali.
             val used = exercises.values.filter { it.id in byEx }.map { it.equipment }.toSet() + "body only"
@@ -265,7 +296,7 @@ object CoachAi {
         return CoachSummary(
             json = root.toString(), facts = facts, planItems = items.associateBy { it.id }, weekSets = week7,
             catalogIds = catalog.filter { !it.deleted }.map { it.id }.toSet(),
-            workouts = finished.size, sets = sets.size, checkIns = bw.count { !LocalDate.ofEpochDay(it.epochDay).isBefore(from) },
+            workouts = finished.size, sets = sets.size, checkIns = bw.size, stepDays = steps.size,
             foodDays = food.filter { !it.deleted && !LocalDate.ofEpochDay(it.epochDay).isBefore(from) }.map { it.epochDay }.distinct().size,
             historyDays = first?.let { ChronoUnit.DAYS.between(it, today).toInt() + 1 } ?: 0,
         )
@@ -284,7 +315,10 @@ How to give advice:
 - At most $MAX_TIPS tips, the most important first. Fewer is fine. Do not repeat what another tip says.
 - title: what to do, as a short action, at most 6 words. text: one sentence that explains it with the user's numbers. why: two or three plain sentences on why it works, from strength training research.
 - goal: which goal the tip serves (strength, muscle, fat_loss or general). Respect the user's goal: strength means 3 to 6 reps and about 3 min rest; muscle means 6 to 12 reps and 10 to 20 sets per muscle a week; fat_loss means keeping the weights, 1.6 g protein per kg and losing at most 1% of body weight a week; all means balanced.
-- Food tips only if the facts include protein or calories.
+- Food tips only if the facts include protein or calories. "food" lists every meal and supplement of the last $FOOD_DAYS days; use it for what the user eats and takes, not to invent totals.
+- "note" fields are the user's own notes on workouts, exercises, plan items and weigh-ins (for example pain, form or how a set felt). Take them into account.
+- In "workouts", each set is written as kg x reps, W for warm-up, F for failure, D for drop set and /r with the rest in seconds before the set.
+- "body_weight" is every weigh-in. "steps" are daily steps from the phone; use them for daily activity, recovery and fat loss.
 - Plain style: no arrows, no bullet characters, no middle dots, no emoji, no markdown.
 
 Plans:
