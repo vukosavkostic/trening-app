@@ -18,7 +18,7 @@ Trening is an Android app for logging strength training. You can plan workouts, 
 - **Flexible workouts**: reorder sets, replace or add exercises mid-workout, and update the plan from what you actually did
 - **Rest timer**: rest countdown between sets with a sound and vibration when the rest is over, even with the app closed; the real rest is saved per set
 - **Progress tracking**: charts for weight, estimated 1RM and volume per exercise
-- **Training journal**: calendar of workouts, daily steps, nutrition log and weekly insights
+- **Training journal**: calendar of workouts, nutrition log and weekly insights
 - **Coach**: tips from training research based on your own logs (progression, rest, volume, recovery, plateaus), working fully offline
 - **Online coach (optional)**: weekly review, plan changes you accept or undo, and answers to your questions, using your own Anthropic API key and a goal you choose (strength, muscle, fat loss or all three)
 - **Steps**: daily steps from Health Connect, written by the phone or apps like Samsung Health and Google Fit
