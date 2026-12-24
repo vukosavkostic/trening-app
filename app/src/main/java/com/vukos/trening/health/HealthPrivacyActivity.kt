@@ -37,7 +37,7 @@ class HealthPrivacyActivity : ComponentActivity() {
                         fontSize = 16.sp, color = Ds.sub,
                     )
                     Spacer(Modifier.height(24.dp))
-                    OutlinePill(tr("Zatvori", "Close")) { finish() }
+                    OutlinePill(text = tr("Zatvori", "Close"), onClick = { finish() })
                 }
             }
         }
