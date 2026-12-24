@@ -15,8 +15,8 @@ android {
         applicationId 'com.vukos.trening'
         minSdk 28   // ImageDecoder (EXIF rotacija slika)
         targetSdk 34
-        versionCode 28
-        versionName '0.28'
+        versionCode 30
+        versionName '0.30'
     }
     // Release kljuc i lozinka su van repozitorijuma: ~/.gradle/gradle.properties
     // (TRENING_STORE_FILE, TRENING_STORE_PASSWORD). Bez njih se koristi debug kljuc.
@@ -86,6 +86,8 @@ dependencies {
     // Online coach: zvanicni Anthropic SDK (poziv API-ja direktno sa telefona)
     implementation 'com.anthropic:anthropic-java:3.24.0'
     implementation 'androidx.work:work-runtime-ktx:2.9.1'
+    // 1.1.0-alpha08: poslednja verzija za compileSdk 34
+    implementation 'androidx.health.connect:connect-client:1.1.0-alpha08'
     // Skener barkoda (Google Play services, bez dozvole za kameru)
     implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
 

@@ -1,5 +1,10 @@
 package com.vukos.trening.ui.journal
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.PermissionController
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.vukos.trening.health.Steps
 import com.vukos.trening.i18n.tr
 
 import androidx.compose.foundation.background
@@ -137,6 +142,22 @@ fun JournalScreen(onOpenWorkout: (String) -> Unit, onOpenBodyDay: (LocalDate) ->
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val reminderCount = remember { com.vukos.trening.reminders.SupplementReminders.load(ctx).count { it.enabled } }
 
+    // Koraci iz Health Connect: proverava se dozvola i broj pri svakom povratku na ekran.
+    val stepsAvailable = remember { Steps.available(ctx) }
+    var stepsGranted by remember { mutableStateOf(false) }
+    var stepsCheck by remember { mutableIntStateOf(0) }
+    var stepsAskedAt by remember { mutableStateOf(0L) }
+    val stepsPermission = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { got ->
+        if (got.containsAll(Steps.permissions)) stepsCheck++
+        // Posle dva odbijanja Android vise ne pita: odmah vraca odgovor, pa se otvara Health Connect.
+        else if (System.currentTimeMillis() - stepsAskedAt < 500) runCatching { ctx.startActivity(android.content.Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)) }
+    }
+    if (stepsAvailable) LifecycleResumeEffect(Unit) { stepsCheck++; onPauseOrDispose { } }
+    val daySteps by produceState<Long?>(null, selectedDay, stepsCheck) {
+        stepsGranted = stepsAvailable && Steps.granted(ctx)
+        value = if (stepsGranted) Steps.forDay(ctx, selected) else null
+    }
+
     // Trening = pun krug; obrok ili kilaza = tackica.
     val markers = remember(workouts, foodDays, body) {
         val trained = workouts.map { JournalStats.dateOf(it) }.toSet()
@@ -188,6 +209,10 @@ fun JournalScreen(onOpenWorkout: (String) -> Unit, onOpenBodyDay: (LocalDate) ->
             }
             dayWeight?.let { e ->
                 item { InfoRow(tr("Kilaža", "Weight"), e.weightKg!!.kg()) { onOpenBodyDay(selected) } }
+            }
+            if (stepsAvailable && !selected.isAfter(LocalDate.now())) item {
+                if (stepsGranted) InfoRow(tr("Koraci", "Steps"), daySteps?.let { n -> "%,d".format(java.util.Locale.US, n).let { if (com.vukos.trening.i18n.Lang.en) it else it.replace(',', '.') } } ?: "—", null)
+                else InfoRow(tr("Koraci", "Steps"), tr("Poveži", "Connect")) { stepsAskedAt = System.currentTimeMillis(); stepsPermission.launch(Steps.permissions) }
             }
             item {
                 FoodCard(
