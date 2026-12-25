@@ -38,6 +38,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -91,7 +92,12 @@ fun rememberSpecialTip(tips: List<CoachTip>): CoachTip? {
     val today = remember(workouts, sets, exercises, routines, items, lang) {
         Coach.today(LocalDate.now(), routines, items, workouts, sets, exercises.associateBy { it.id })
     }
-    return tips.firstOrNull { it.id == "deload" } ?: today
+    // Beleske iz Dnevnika: Claude procita one koje jos nije (ako je povezan), pa coach sutra pita kako si.
+    val nv = com.vukos.trening.data.NoteStore.version
+    val notes = remember(nv) { com.vukos.trening.data.NoteStore.all() }
+    LaunchedEffect(nv) { notes.filter { !it.coachRead && it.day >= LocalDate.now().minusDays(3).toEpochDay() }.forEach { com.vukos.trening.data.NoteStore.read(it.id) } }
+    val note = remember(notes, lang) { com.vukos.trening.data.Notes.special(notes, LocalDate.now()) }
+    return note ?: tips.firstOrNull { it.id == "deload" } ?: today
 }
 
 /** Red na dnu plocice "Ova nedelja": koliko saveta ima, dodir otvara Coach ekran. */
@@ -105,6 +111,7 @@ fun CoachLine(count: Int, onClick: () -> Unit, special: CoachTip? = null) {
         Icon(Icons.Outlined.Lightbulb, null, Modifier.size(16.dp), tint = Ds.aText)
         Text(
             when {
+                special?.id?.startsWith("note") == true -> tr("Coach ima update za tebe", "Coach has an update for you")
                 special?.id == "deload" -> tr("Coach predlaže lakšu nedelju", "Coach suggests a lighter week")
                 special?.id == "today" -> tr("Coach predlaže današnji trening", "Coach suggests today's workout")
                 count == 0 -> tr("Coach nema novih saveta", "No new tips from Coach")
@@ -213,6 +220,19 @@ private fun SpecialTip(tip: CoachTip, onInfo: (CoachTip) -> Unit) {
             InfoButton { onInfo(tip) }
         }
         Text(tip.text, Modifier.padding(top = 6.dp, end = 12.dp), fontSize = 15.sp, lineHeight = 22.sp, color = Ds.sub)
+        if (tip.id.startsWith("note_ask:")) Row(Modifier.padding(top = 16.dp, end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val id = tip.id.substringAfter(":")
+            Box(
+                Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(com.vukos.trening.ui.theme.Accent)
+                    .clickable { com.vukos.trening.data.NoteStore.answer(id, better = true) },
+                contentAlignment = Alignment.Center,
+            ) { Text(tr("Prošlo je", "It passed"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.ui.graphics.Color.White) }
+            Box(
+                Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(Ds.s2)
+                    .clickable { com.vukos.trening.data.NoteStore.answer(id, better = false) },
+                contentAlignment = Alignment.Center,
+            ) { Text(tr("Još smeta", "Still bothers"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink) }
+        }
         if (tip.id == "deload") Row(Modifier.padding(top = 16.dp, end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
                 Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(com.vukos.trening.ui.theme.Accent)

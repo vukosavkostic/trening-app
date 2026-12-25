@@ -177,6 +177,8 @@ object CoachAi {
         readiness: List<Readiness> = emptyList(),
         /** "pending", "active" ili "" za lakšu nedelju koju je korisnik prihvatio. */
         deloadWeek: String = "",
+        /** Beleske iz Dnevnika (poslednjih 30 dana). */
+        notes: List<DayNote> = emptyList(),
     ): CoachSummary {
         val from = today.minusWeeks(WEEKS.toLong())
         val finished = workouts.filter { it.finishedAt != null && !it.deleted && !JournalStats.dateOf(it, zone).isBefore(from) }
@@ -352,6 +354,11 @@ object CoachAi {
                     .put("sleep_minutes", r.sleepMin ?: JSONObject.NULL)
             }))
             .put("deload_week", deloadWeek)
+            .put("notes", JSONArray(notes.filter { it.day >= today.minusDays(29).toEpochDay() }.sortedBy { it.day }.map { n ->
+                JSONObject().put("date", LocalDate.ofEpochDay(n.day).toString()).put("text", n.text).put("skipped_workout", n.skipped)
+                    .put("reasons", JSONArray(n.reasons.toList())).put("body_parts", JSONArray(n.parts.toList()))
+                    .put("follow_up", n.answer?.let { if (it == "better") "passed" else "still bothers" } ?: JSONObject.NULL)
+            }))
             .put("often_skipped", JSONArray(skipped(active, planItems, finished, sets, exercises)))
         if (catalog.isNotEmpty()) {
             // Samo oprema koju korisnik vec koristi (plus sopstvena tezina), da sazetak ostane mali.
@@ -420,6 +427,8 @@ Injuries and pain (you do not diagnose; you choose exercises that do not irritat
 - "injuries" is what the user wrote about injuries and limits. "user_answers" are the user's answers to your earlier questions, true until the user changes them.
   "avoid_exercises" are exercises the user said bother them: never put them in a plan or a tip.
   "declined_plans" are plans the user turned down: do not suggest the same plan again; change what the user may not have liked.
+  "notes" are the user's own diary notes: skipped workouts with the reason, pain, soreness or tiredness, and later whether it passed.
+  Take them into account in tips and plans; do not repeat them back.
   "readiness" is how the user felt before recent workouts (sleep, energy, soreness in the muscles trained that day). Several poor days in a row
   are a reason for an easier week; one poor day is not.
   "deload_week" is "pending" when the user accepted a lighter week starting next Monday, "active" during it (plans have half the sets,
@@ -534,6 +543,35 @@ If there is not enough data for useful advice, set enough_data to false, explain
             o.optString("exercise_id").takeIf { it in candidateIds }?.let { it to cleanText(o.optString("reason")).take(100) }
         }.distinctBy { it.first }.take(3)
     }.getOrDefault(emptyList())
+
+    /* ---------- Beleska ---------- */
+
+    val NOTE_SCHEMA: Map<String, Any> = obj(mapOf(
+        "question" to STR, "better_title" to STR, "better_text" to STR, "worse_title" to STR, "worse_text" to STR, "tip_title" to STR, "tip_text" to STR,
+    ))
+
+    /** Claude cita belesku i daje: pitanje za sutra i dva odgovora (kad boli ili je upala), ili jedan savet za sutra. */
+    fun notePrompt(n: DayNote, injuries: String, plans: List<String>, lang: String) = buildString {
+        append("The user wrote a training diary note. Tomorrow the app will show your follow up on the Coach screen.\n")
+        append("If the note is about pain, an injury or sore muscles: question is a short check in (at most 40 characters, e.g. how is the shoulder), ")
+        append("better_* is what to do today if it has passed, worse_* if it still bothers. Leave tip_* empty.\n")
+        append("Otherwise, if a workout was skipped: tip_* is one suggestion for tomorrow and question and better_* and worse_* are empty. ")
+        append("If nothing needs a follow up, return all fields empty.\n")
+        append("Titles at most 40 characters, texts at most 200 characters, plain sentences, no arrows or middle dots. ")
+        append("Do not diagnose. If pain lasts more than a week, suggest seeing a physiotherapist. Never suggest training through pain.\n")
+        append("Write in ${if (lang == "sr") "Serbian (Latin script), addressing the user as \"ti\"" else "English"}.\n")
+        append(JSONObject().put("note", n.text).put("skipped_workout", n.skipped).put("reasons", JSONArray(n.reasons.toList()))
+            .put("body_parts", JSONArray(n.parts.toList())).put("injuries_already_known", injuries).put("plans", JSONArray(plans)).toString())
+    }
+
+    fun parseNote(text: String): NoteAdvice? = runCatching {
+        val o = JSONObject(text)
+        fun f(k: String, max: Int) = cleanText(o.optString(k)).take(max)
+        NoteAdvice(f("question", 60), f("better_title", 50), f("better_text", 240), f("worse_title", 50), f("worse_text", 240), f("tip_title", 50), f("tip_text", 240))
+    }.getOrNull()?.takeIf { a ->
+        (a.question.isNotBlank() && a.betterText.isNotBlank() && a.worseText.isNotBlank()) || (a.question.isBlank() && a.tipText.isNotBlank()) ||
+            listOf(a.question, a.betterText, a.worseText, a.tipText).all { it.isBlank() }
+    }
 
     val REST_SCHEMA: Map<String, Any> = obj(mapOf("rest_seconds" to mapOf("type" to "integer")))
 
