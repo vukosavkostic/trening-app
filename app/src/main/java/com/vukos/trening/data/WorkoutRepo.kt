@@ -150,7 +150,7 @@ object WorkoutRepo {
         val items = db.routines().getExercises(routineId)
         val w = Workout(routineId = routine.id, name = routine.name)
         val sets = items.flatMapIndexed { pos, re ->
-            (1..re.targetSets.coerceAtLeast(1)).map { i ->
+            (1..DeloadStore.sets(re.targetSets.coerceAtLeast(1))).map { i ->
                 WorkoutSet(workoutId = w.id, exerciseId = re.exerciseId, exercisePosition = pos, setIndex = i)
             }
         }

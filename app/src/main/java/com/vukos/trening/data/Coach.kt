@@ -10,7 +10,9 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /** Jedan savet: naslov, recenica sa brojevima, razlog i izvor (razlog i izvor se otvaraju na ikonicu). */
-data class CoachTip(val id: String, val title: String, val text: String, val why: String, val source: String)
+data class CoachTip(val id: String, val title: String, val text: String, val why: String, val source: String,
+    /** Tvoji podaci na kojima savet pociva (prikazuju se u "Zašto"). */
+    val data: String = "")
 
 /**
  * Coach: pravila iz istrazivanja o treningu snage, primenjena na tvoje podatke (bez interneta).
@@ -257,6 +259,56 @@ object Coach {
             tr("Posle 4 do 8 teških nedelja lakša nedelja smanjuje umor, pa snaga posle nje lakše raste.",
                 "After 4 to 8 hard weeks a lighter week lowers fatigue, so strength rises more easily afterwards."),
             "Bell i sar. 2023, Sports Medicine Open (konsenzus trenera i istraživača)",
+            tr("Nedelja zaredom sa bar 2 treninga: $streak. Uobičajeno nedeljno: $median radnih setova.",
+                "Weeks in a row with at least 2 workouts: $streak. Usual week: $median working sets.") +
+                (if (falling > 0) tr(" Vežbe kod kojih je snaga pala bar 5%: $falling.", " Exercises where strength dropped at least 5%: $falling.") else ""),
+        )
+    }
+
+    /* ---------- Predlog za danas ---------- */
+
+    /**
+     * Danas je bolji drugi plan: plan koji je po redu (posle poslednjeg uradjenog) opterecuje misice trenirane juce,
+     * a drugi plan ih ne opterecuje. Misic se racuna kao treniran juce od 3 radna seta.
+     */
+    fun today(
+        today: LocalDate,
+        routines: List<Routine>,
+        items: List<RoutineExercise>,
+        workouts: List<Workout>,
+        doneSets: List<WorkoutSet>,
+        exercises: Map<String, Exercise>,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): CoachTip? {
+        val active = routines.filter { !it.deleted }.sortedBy { it.sortOrder }
+        if (active.size < 2) return null
+        val finished = workouts.filter { it.finishedAt != null && !it.deleted }
+        val dateOf = finished.associate { it.id to JournalStats.dateOf(it, zone) }
+        if (dateOf.values.any { it == today }) return null
+        val yIds = dateOf.filterValues { it == today.minusDays(1) }.keys
+        val ySets = doneSets.filter { it.workoutId in yIds && it.done && WorkoutMath.isWorking(it) }
+        val yCredit = ySets.groupBy { exercises[it.exerciseId]?.primaryMuscle }.filterKeys { it != null && it in MAJOR }
+            .mapValues { it.value.size }.filterValues { it >= 3 }
+        if (yCredit.isEmpty()) return null
+        fun muscles(r: Routine) = items.filter { it.routineId == r.id }.mapNotNull { exercises[it.exerciseId]?.primaryMuscle }.filter { it in MAJOR }.toSet()
+        val last = finished.filter { it.routineId != null }.maxByOrNull { it.startedAt }?.routineId
+        val lastIdx = active.indexOfFirst { it.id == last }
+        val order = (1..active.size).map { active[(lastIdx + it).mod(active.size)] }
+        val next = order.first()
+        val overlap = muscles(next).filter { it in yCredit }
+        if (overlap.isEmpty()) return null
+        val alt = order.drop(1).firstOrNull { r -> muscles(r).isNotEmpty() && muscles(r).none { it in yCredit } } ?: return null
+        val names = list(overlap.map { muscleName(it).lowercase() })
+        return CoachTip(
+            "today",
+            tr("Danas je bolji ${alt.name}", "${alt.name} is better today"),
+            tr("Po redu je ${next.name}, ali si juče trenirao $names. ${alt.name} radi druge mišiće.",
+                "${next.name} is next, but you trained $names yesterday. ${alt.name} works other muscles."),
+            tr("Mišiću posle teškog treninga treba oko 2 dana da se oporavi. Ako ga radiš ponovo pre toga, setovi su slabiji. Odmoran mišić radi punom snagom.",
+                "After a hard workout a muscle needs about 2 days to recover. If you train it again sooner, your sets are weaker. A rested muscle works at full strength."),
+            "Schoenfeld, Ogborn i Krieger 2016, Sports Medicine (meta-analiza učestalosti treninga)",
+            tr("Juče: ", "Yesterday: ") + yCredit.entries.sortedByDescending { it.value }
+                .joinToString(", ") { (m, n) -> "${muscleName(m!!).lowercase()} $n ${tr(if (n in 2..4) "seta" else "setova", "sets")}" } + ".",
         )
     }
 

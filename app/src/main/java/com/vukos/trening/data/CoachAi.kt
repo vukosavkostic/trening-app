@@ -173,6 +173,10 @@ object CoachAi {
         avoid: Set<String> = emptySet(),
         /** Planovi koje je korisnik odbio (naziv i vezbe), najnoviji poslednji. */
         declinedPlans: List<String> = emptyList(),
+        /** Provere spremnosti pre treninga (poslednje 2 nedelje). */
+        readiness: List<Readiness> = emptyList(),
+        /** "pending", "active" ili "" za lakšu nedelju koju je korisnik prihvatio. */
+        deloadWeek: String = "",
     ): CoachSummary {
         val from = today.minusWeeks(WEEKS.toLong())
         val finished = workouts.filter { it.finishedAt != null && !it.deleted && !JournalStats.dateOf(it, zone).isBefore(from) }
@@ -342,6 +346,12 @@ object CoachAi {
             .put("user_answers", JSONArray(answers.map { (q, a, d) -> JSONObject().put("question", q).put("answer", a).put("date", d) }))
             .put("avoid_exercises", JSONArray(avoid.mapNotNull { id -> exercises[id]?.let { "${it.id}|${it.name}" } }))
             .put("declined_plans", JSONArray(declinedPlans.takeLast(10)))
+            .put("readiness", JSONArray(readiness.filter { !it.date.isBefore(today.minusDays(13)) }.map { r ->
+                JSONObject().put("date", r.date.toString()).put("sleep", listOf("poor", "ok", "good")[r.sleep])
+                    .put("energy", listOf("low", "ok", "high")[r.energy]).put("soreness", listOf("none", "a little", "a lot")[r.soreness])
+                    .put("sleep_minutes", r.sleepMin ?: JSONObject.NULL)
+            }))
+            .put("deload_week", deloadWeek)
             .put("often_skipped", JSONArray(skipped(active, planItems, finished, sets, exercises)))
         if (catalog.isNotEmpty()) {
             // Samo oprema koju korisnik vec koristi (plus sopstvena tezina), da sazetak ostane mali.
@@ -410,6 +420,10 @@ Injuries and pain (you do not diagnose; you choose exercises that do not irritat
 - "injuries" is what the user wrote about injuries and limits. "user_answers" are the user's answers to your earlier questions, true until the user changes them.
   "avoid_exercises" are exercises the user said bother them: never put them in a plan or a tip.
   "declined_plans" are plans the user turned down: do not suggest the same plan again; change what the user may not have liked.
+  "readiness" is how the user felt before recent workouts (sleep, energy, soreness in the muscles trained that day). Several poor days in a row
+  are a reason for an easier week; one poor day is not.
+  "deload_week" is "pending" when the user accepted a lighter week starting next Monday, "active" during it (plans have half the sets,
+  same weights). Do not suggest more sets or heavier weights during it, and do not suggest another lighter week.
   "often_skipped" are plan exercises the user often leaves out: prefer another exercise for the same muscle in new plans, and you may suggest replacing it.
 - An injury changes which exercises you pick. It is never a reason to refuse a workout or to skip training other body parts.
   Choose versions that do not load the injured area or put it in the position that provokes it: a machine instead of a free weight,

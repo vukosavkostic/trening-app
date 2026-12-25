@@ -143,6 +143,7 @@ class ReminderReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 Reminders.checkAndNotify(context)
+                runCatching { CoachNotify.checkAndNotify(context) }
                 Reminders.schedule(context)
             } finally {
                 pending.finish()

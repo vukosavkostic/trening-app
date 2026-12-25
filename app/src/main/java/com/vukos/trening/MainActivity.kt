@@ -134,6 +134,7 @@ private fun AppRoot(openRequest: String?, onOpenHandled: () -> Unit) {
     }
     LaunchedEffect(openRequest) {
         if (openRequest == Reminders.OPEN_CHECKIN) { openCheckIn(); onOpenHandled() }
+        if (openRequest == com.vukos.trening.reminders.CoachNotify.OPEN_COACH) { nav.navigate("coach"); onOpenHandled() }
     }
 
     Scaffold(topBar = {
