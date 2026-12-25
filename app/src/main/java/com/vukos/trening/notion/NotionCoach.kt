@@ -68,7 +68,8 @@ object NotionCoach {
                     .put("Data", chunks(m.toString()))
                     .put("AppId", Props.text(id))
             } else {
-                val conv = convs[id] ?: run { CoachStore.chatSynced(id, CoachStore.chatPage(id)); continue }
+                val conv = convs[id]
+                if (conv == null) { CoachStore.chatSynced(id, CoachStore.chatPage(id)); continue }
                 // Ako je razgovor preveliki za jedno polje, salju se poslednje poruke koje staju.
                 var entries = conv.entries
                 var data = CoachStore.conversationJson(conv).toString()
@@ -109,7 +110,8 @@ object NotionCoach {
         val pages = c.queryDatabase(db)
         val convs = mutableListOf<CoachStore.Conversation>()
         for (p in pages) {
-            val id = plain(p, "AppId").ifBlank { continue }
+            val id = plain(p, "AppId")
+            if (id.isBlank()) continue
             val data = runCatching { JSONObject(plain(p, "Data")) }.getOrNull() ?: continue
             if (id == CoachStore.MEMORY_ID) CoachStore.importMemory(data, force = false)
             else runCatching { CoachStore.conversationOf(data) }.getOrNull()?.let { convs += it }
