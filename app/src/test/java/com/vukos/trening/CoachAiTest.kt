@@ -127,6 +127,21 @@ class CoachAiTest {
         assertNull(CoachAi.validNewPlan(plan("row", "made_up"), s))
     }
 
+    @Test fun planWithUnknownOrAvoidedExerciseIsAskedAgain() {
+        val row = Exercise(id = "row", name = "Barbell row", primaryMuscle = "middle back", equipment = "barbell")
+        val s = CoachAi.summary(today, workouts, sets, ex, listOf(routine), listOf(item), emptyList(), emptyList(), "muscle", 3, emptyList(),
+            zone = zone, catalog = listOf(bench, row), avoid = setOf("row"))
+        fun answer(vararg ids: String) = JSONObject().put("new_plan", JSONObject().put("apply", true).put("name", "Gluteus").put("exercises",
+            org.json.JSONArray(ids.map { JSONObject().put("exercise_id", it).put("sets", 3).put("reps_min", 8).put("reps_max", 12) }))).toString()
+        assertEquals(listOf("cable_kickback", "row"), CoachAi.badPlanIds(answer("bench", "cable_kickback", "row"), s))
+        assertTrue(CoachAi.badPlanIds(answer("bench"), s).isEmpty())
+        // Coach u nastavku razgovora vidi plan koji je predlozio, pa moze da zameni samo jednu vezbu.
+        val a = com.vukos.trening.data.AiAnswer("Evo plana.", emptyList(), null, com.vukos.trening.data.NewPlan("Gluteus",
+            listOf(com.vukos.trening.data.NewPlanItem("bench", 3, 8, 12))), emptyList())
+        assertTrue("Plan \"Gluteus\": bench 3x8-12" in com.vukos.trening.data.CoachStore.chatText(a))
+        assertTrue("Changing a plan from the chat" in CoachAi.askPrompt(s, "zameni"))
+    }
+
     @Test fun injuriesAnswersAndAvoidedExercisesReachCoach() {
         val row = Exercise(id = "row", name = "Barbell row", primaryMuscle = "middle back", equipment = "barbell")
         val s = CoachAi.summary(today, workouts, sets, ex + (row.id to row), listOf(routine), listOf(item), emptyList(), emptyList(), "muscle", 3, emptyList(),

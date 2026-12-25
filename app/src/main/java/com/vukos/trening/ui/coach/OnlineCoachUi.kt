@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -128,20 +130,106 @@ private fun cents(microUsd: Long): String {
 /* ---------- Podesavanja: online coach (A1) i kljuc (A3) ---------- */
 
 @OptIn(ExperimentalMaterial3Api::class)
+/** Claude: Anthropic kljuc, potrosnja i mesecni limit. Online coach se pojavljuje u Podesavanjima tek kad je kljuc sacuvan. */
+@Composable
+fun ClaudeSettingsScreen(onBack: () -> Unit, onHelp: () -> Unit) {
+    val settings = TreningApp.instance.settings
+    val scope = rememberCoroutineScope()
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var hasKey by remember { mutableStateOf(settings.anthropicKey != null) }
+    var keyInput by remember { mutableStateOf("") }
+    var keyState by remember { mutableStateOf<Boolean?>(null) }
+    var justSaved by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
+    var limit by remember { mutableStateOf(settings.aiLimitCents) }
+    val (calls, cost) = remember(CoachStore.version) { settings.aiUsage(CoachAiClient.month()) }
+    val masked = remember(hasKey) { settings.anthropicKey?.let { k -> k.take(7) + "••••••••" + k.takeLast(4) } }
+
+    Column(
+        Modifier.fillMaxSize().background(Ds.bg).statusBarsPadding().imePadding().verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        BackTitle("Claude", onBack)
+        Text(tr("Anthropic ključ", "Anthropic key"), Modifier.padding(start = 16.dp, top = 10.dp), fontSize = 13.sp, color = Ds.sub)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Ds.s1).padding(18.dp)) {
+            if (hasKey) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(masked ?: "", Modifier.weight(1f), fontSize = 16.sp, fontFamily = FontFamily.Monospace, color = Ds.ink, maxLines = 1)
+                    when (keyState) {
+                        true -> StatusChip(tr("Radi", "Works"), true)
+                        false -> StatusChip(tr("Ne radi", "Not working"), false)
+                        null -> Text(if (checking) tr("Proveravam", "Checking") else tr("Proveri", "Check"),
+                            Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !checking) {
+                                checking = true
+                                scope.launch { keyState = CoachAiClient.testKey(settings.anthropicKey ?: ""); checking = false }
+                            }.padding(4.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
+                    }
+                }
+                if (justSaved) Text(tr("Online coach možeš da uključiš u Podešavanjima, u grupi Coach.", "You can turn on Online coach in Settings, under Coach."),
+                    Modifier.padding(top = 10.dp), fontSize = 13.sp, color = Ds.sub)
+            } else {
+                Text(tr("Zalepi ključ sa platform.claude.com", "Paste a key from platform.claude.com"), fontSize = 13.sp, color = Ds.sub)
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(Ds.s2).padding(start = 14.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    BasicTextField(
+                        keyInput, { keyInput = it.trim(); keyState = null }, singleLine = true,
+                        textStyle = TextStyle(fontSize = 16.sp, fontFamily = FontFamily.Monospace, color = Ds.ink),
+                        cursorBrush = SolidColor(Accent),
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.weight(1f).padding(vertical = 14.dp),
+                        decorationBox = { inner -> Box { if (keyInput.isEmpty()) Text("sk-ant-…", color = Ds.faint, fontSize = 16.sp); inner() } },
+                    )
+                    Text(tr("Zalepi", "Paste"), Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                        clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let { keyInput = it; keyState = null }
+                    }.padding(6.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
+                }
+                Pill(if (checking) tr("Proveravam", "Checking") else tr("Sačuvaj ključ", "Save key"), true,
+                    Modifier.padding(top = 12.dp).fillMaxWidth(), enabled = keyInput.startsWith("sk-ant-") && !checking) {
+                    checking = true
+                    scope.launch {
+                        val ok = CoachAiClient.testKey(keyInput)
+                        checking = false
+                        if (ok) { settings.anthropicKey = keyInput; keyInput = ""; hasKey = true; keyState = true; justSaved = true }
+                        else keyState = false
+                    }
+                }
+                if (keyState == false) Text(tr("Ključ ne radi. Proveri da li je ceo zalepljen.", "The key does not work. Check that you pasted all of it."),
+                    Modifier.padding(top = 8.dp), fontSize = 13.sp, color = Ds.danger)
+            }
+        }
+        if (hasKey) Group {
+            Row2(tr("Model", "Model")) { Text("Haiku 5.5", fontSize = 15.sp, color = Ds.sub) }
+            Row2(tr("Ovaj mesec", "This month"), if (com.vukos.trening.i18n.Lang.en) "$calls requests" else "$calls zahteva") {
+                Text(cents(cost), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
+            }
+            Row2(tr("Mesečni limit", "Monthly limit"), divider = false, onClick = {
+                val opts = listOf(25, 50, 100, 200)
+                limit = opts[(opts.indexOf(limit) + 1) % opts.size]; settings.aiLimitCents = limit
+            }) { Text(cents(limit * 10_000L), fontSize = 15.sp, color = Ds.sub) }
+        }
+        Group {
+            Row2(tr("Uputstvo korak po korak", "Step-by-step guide"), divider = false, onClick = onHelp) {
+                Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
+            }
+        }
+        if (hasKey) Text(tr("Ukloni ključ", "Remove key"),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).clickable {
+                settings.anthropicKey = null; settings.onlineCoach = false; CoachStore.clearCache()
+                hasKey = false; keyState = null; justSaved = false
+            }.padding(12.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.danger,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+/** Online coach: ukljucenje, cilj i sta coach pamti. Vidi se samo kad je Claude povezan. */
 @Composable
 fun OnlineCoachSettingsScreen(onBack: () -> Unit, onGoal: () -> Unit) {
     val settings = TreningApp.instance.settings
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
     var on by remember { mutableStateOf(settings.onlineCoach) }
-    var hasKey by remember { mutableStateOf(settings.anthropicKey != null) }
-    var keyInput by remember { mutableStateOf("") }
-    var keyState by remember { mutableStateOf<Boolean?>(null) }
-    var checking by remember { mutableStateOf(false) }
+    val hasKey = settings.anthropicKey != null
     var preview by remember { mutableStateOf(false) }
-    var limit by remember { mutableStateOf(settings.aiLimitCents) }
-    val (calls, cost) = remember(CoachStore.version, on) { settings.aiUsage(CoachAiClient.month()) }
-    val masked = remember(hasKey) { settings.anthropicKey?.let { k -> k.take(7) + "••••••••" + k.takeLast(4) } }
 
     Column(
         Modifier.fillMaxSize().background(Ds.bg).statusBarsPadding().imePadding().verticalScroll(rememberScrollState())
@@ -164,61 +252,6 @@ fun OnlineCoachSettingsScreen(onBack: () -> Unit, onGoal: () -> Unit) {
             }
         }
         CoachMemory()
-        Text(tr("Anthropic ključ", "Anthropic key"), Modifier.padding(start = 16.dp, top = 10.dp), fontSize = 13.sp, color = Ds.sub)
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Ds.s1).padding(18.dp)) {
-            if (hasKey) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(masked ?: "", Modifier.weight(1f), fontSize = 16.sp, fontFamily = FontFamily.Monospace, color = Ds.ink, maxLines = 1)
-                    when (keyState) {
-                        true -> StatusChip(tr("Radi", "Works"), true)
-                        false -> StatusChip(tr("Ne radi", "Not working"), false)
-                        null -> Text(if (checking) tr("Proveravam", "Checking") else tr("Proveri", "Check"),
-                            Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !checking) {
-                                checking = true
-                                scope.launch { keyState = CoachAiClient.testKey(settings.anthropicKey ?: ""); checking = false }
-                            }.padding(4.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
-                    }
-                }
-            } else {
-                Text(tr("Zalepi ključ sa platform.claude.com", "Paste a key from platform.claude.com"), fontSize = 13.sp, color = Ds.sub)
-                BasicTextField(
-                    keyInput, { keyInput = it.trim() }, singleLine = true,
-                    textStyle = TextStyle(fontSize = 16.sp, fontFamily = FontFamily.Monospace, color = Ds.ink),
-                    cursorBrush = SolidColor(Accent),
-                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(Ds.s2).padding(14.dp),
-                    decorationBox = { inner -> Box { if (keyInput.isEmpty()) Text("sk-ant-…", color = Ds.faint, fontSize = 16.sp); inner() } },
-                )
-                Pill(if (checking) tr("Proveravam", "Checking") else tr("Sačuvaj ključ", "Save key"), true,
-                    Modifier.padding(top = 12.dp).fillMaxWidth(), enabled = keyInput.startsWith("sk-ant-") && !checking) {
-                    checking = true
-                    scope.launch {
-                        val ok = CoachAiClient.testKey(keyInput)
-                        checking = false
-                        if (ok) { settings.anthropicKey = keyInput; keyInput = ""; hasKey = true; keyState = true; preview = true }
-                        else keyState = false
-                    }
-                }
-                if (keyState == false) Text(tr("Ključ ne radi. Proveri da li je ceo zalepljen.", "The key does not work. Check that you pasted all of it."),
-                    Modifier.padding(top = 8.dp), fontSize = 13.sp, color = Ds.danger)
-            }
-        }
-        Group {
-            Row2(tr("Model", "Model")) { Text("Haiku 5.5", fontSize = 15.sp, color = Ds.sub) }
-            Row2(tr("Ovaj mesec", "This month"), if (com.vukos.trening.i18n.Lang.en) "$calls requests" else "$calls zahteva") {
-                Text(cents(cost), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
-            }
-            Row2(tr("Mesečni limit", "Monthly limit"), divider = false, onClick = {
-                val opts = listOf(25, 50, 100, 200)
-                limit = opts[(opts.indexOf(limit) + 1) % opts.size]; settings.aiLimitCents = limit
-            }) { Text(cents(limit * 10_000L), fontSize = 15.sp, color = Ds.sub) }
-        }
-        if (hasKey) Text(tr("Ukloni ključ", "Remove key"),
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).clickable {
-                settings.anthropicKey = null; settings.onlineCoach = false; CoachStore.clearCache()
-                hasKey = false; on = false; keyState = null
-            }.padding(12.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.danger,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 
     if (preview) {
@@ -460,7 +493,7 @@ fun NewPlanCard(plan: com.vukos.trening.data.NewPlan, modifier: Modifier = Modif
 fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var question by remember { mutableStateOf(prefill) }
-    // Uvek se otvara nov razgovor; svi raniji razgovori su ispod, kad se prozor prevuce nagore.
+    // Uvek se otvara nov razgovor; raniji razgovori se otvaraju prevlacenjem nagore.
     val qa = remember { mutableStateListOf<Pair<String, AiAnswer?>>() }
     var convId by remember { mutableStateOf<String?>(null) }
     val history = remember(CoachStore.version, convId) { CoachStore.conversations().filter { it.id != convId } }
@@ -476,7 +509,7 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
     fun send(shown: String, asked: String = shown) {
         if (shown.isBlank() || busy) return
         busy = true; error = null; question = ""
-        val chat = qa.mapNotNull { (q, a) -> a?.let { q to (it.askUser?.question ?: it.answer) } }
+        val chat = qa.mapNotNull { (q, a) -> a?.let { q to CoachStore.chatText(it) } }
         qa.add(shown to null)
         scope.launch {
             val r = runCatching { CoachStore.ask(asked, chat) }
@@ -484,22 +517,52 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
             r.onSuccess { qa[qa.size - 1] = shown to it; convId = CoachStore.addExchange(convId, shown, CoachStore.answerJson(it), it.title) }.onFailure {
                 qa.removeAt(qa.size - 1); if (shown == asked) question = shown
                 error = when {
-                    it is CoachAiClient.LimitReached -> tr("Mesečni limit je potrošen. Promeni ga u Podešavanjima.", "The monthly limit is used up. Change it in Settings.")
+                    it is CoachAiClient.LimitReached -> tr("Mesečni limit je potrošen. Promeni ga u Podešavanjima, pod Claude.", "The monthly limit is used up. Change it in Settings, under Claude.")
                     !CoachStore.online() -> tr("Nema interneta.", "No internet.")
                     else -> tr("Coach nije odgovorio. Probaj ponovo.", "Coach did not answer. Try again.")
                 }
             }
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false), containerColor = Ds.s2) {
-        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+    var showHistory by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    val canShowHistory = qa.isEmpty() && history.isNotEmpty() && !busy
+    // Na pocetnom ekranu prevlacenje nagore otvara ranije razgovore, a nadole ih sakriva.
+    val pull = remember(canShowHistory) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset,
+                                      source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                if (!canShowHistory) return androidx.compose.ui.geometry.Offset.Zero
+                if (available.y < -6f && !showHistory) { showHistory = true; return available }
+                if (available.y > 6f && showHistory) { showHistory = false; return available }
+                return if (showHistory && available.y > 0f) available else androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
+    }
+    // Posle svake nove poruke prikazuje se kraj razgovora.
+    LaunchedEffect(qa.size, qa.lastOrNull()?.second) { kotlinx.coroutines.delay(60); scroll.animateScrollTo(scroll.maxValue) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Ds.s2) {
+        // Polje za pitanje je uvek na dnu, iznad tastature; poruke se skroluju iznad njega.
+        Column(Modifier.fillMaxWidth().imePadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
+        Column(Modifier.weight(1f, fill = false).nestedScroll(pull).verticalScroll(scroll).padding(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("Pitaj Coach", "Ask Coach"), Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ds.ink)
+                Text(if (showHistory && canShowHistory) tr("Raniji razgovori", "Earlier chats") else tr("Pitaj Coach", "Ask Coach"),
+                    Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ds.ink)
                 if (qa.isNotEmpty() && !busy) Text(tr("Nov razgovor", "New chat"),
-                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { qa.clear(); error = null; convId = null }.padding(4.dp),
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { qa.clear(); error = null; convId = null; showHistory = false }.padding(4.dp),
                     fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
             }
+            if (showHistory && canShowHistory) {
+                Group {
+                    history.forEachIndexed { i, c ->
+                        val day = java.time.Instant.ofEpochMilli(c.updated).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                        val date = day.format(java.time.format.DateTimeFormatter.ofPattern(if (com.vukos.trening.i18n.Lang.en) "MMM d" else "d. MMM",
+                            if (com.vukos.trening.i18n.Lang.en) java.util.Locale.ENGLISH else java.util.Locale.forLanguageTag("sr-Latn")))
+                        Row2(c.title, divider = i < history.lastIndex, onClick = { open(c); showHistory = false }) { Text(date, fontSize = 14.sp, color = Ds.sub) }
+                    }
+                }
+            } else {
             qa.forEachIndexed { i, (q, a) ->
                 Text(q, Modifier.align(Alignment.End).clip(RoundedCornerShape(20.dp)).background(Accent).padding(horizontal = 14.dp, vertical = 10.dp),
                     fontSize = 15.sp, color = Color.White)
@@ -536,30 +599,24 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
                         fontSize = 14.sp, color = Ds.ink)
                 }
             }
+            if (canShowHistory) Text(tr("Prevuci nagore za ranije razgovore", "Swipe up for earlier chats"), Modifier.fillMaxWidth(),
+                fontSize = 13.sp, color = Ds.faint, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
             error?.let { Text(it, fontSize = 14.sp, color = Ds.danger) }
+        }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ds.s1).padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BasicTextField(question, { question = it.take(500) }, Modifier.weight(1f),
+                BasicTextField(question, { question = it.take(500) }, Modifier.weight(1f).heightIn(max = 120.dp),
                     textStyle = TextStyle(fontSize = 15.sp, color = Ds.ink), cursorBrush = SolidColor(Accent),
                     decorationBox = { inner -> Box { if (question.isEmpty()) Text(tr("Pitaj o svom treningu", "Ask about your training"), color = Ds.faint, fontSize = 15.sp); inner() } })
                 Box(Modifier.size(36.dp).clip(CircleShape).background(if (question.isNotBlank() && !busy) Accent else Ds.s3).clickable { send(question) },
                     contentAlignment = Alignment.Center) { Icon(Icons.Filled.ArrowUpward, tr("Pošalji", "Send"), Modifier.size(18.dp), tint = Color.White) }
             }
-            // AI napomena je poslednja, na dnu lista.
-            if (qa.any { it.second != null }) Text(AI_NOTE, Modifier.fillMaxWidth(), fontSize = 12.sp, color = Ds.faint, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            if (history.isNotEmpty() && !busy) {
-                Text(tr("Raniji razgovori", "Earlier chats"), Modifier.padding(start = 16.dp, top = 16.dp), fontSize = 13.sp, color = Ds.sub)
-                Group {
-                    history.forEachIndexed { i, c ->
-                        val day = java.time.Instant.ofEpochMilli(c.updated).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-                        val date = day.format(java.time.format.DateTimeFormatter.ofPattern(if (com.vukos.trening.i18n.Lang.en) "MMM d" else "d. MMM",
-                            if (com.vukos.trening.i18n.Lang.en) java.util.Locale.ENGLISH else java.util.Locale.forLanguageTag("sr-Latn")))
-                        Row2(c.title, divider = i < history.lastIndex, onClick = { open(c) }) { Text(date, fontSize = 14.sp, color = Ds.sub) }
-                    }
-                }
-            }
+            // AI napomena je poslednja, na dnu.
+            if (qa.any { it.second != null }) Text(AI_NOTE, Modifier.fillMaxWidth().padding(top = 8.dp), fontSize = 12.sp, color = Ds.faint,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }

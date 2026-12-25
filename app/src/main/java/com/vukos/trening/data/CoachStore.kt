@@ -156,12 +156,26 @@ object CoachStore {
         val prompt = CoachAi.askPrompt(s, question, recent)
         var text = CoachAiClient.call(prompt, CoachAi.ASK_SCHEMA)
         var answer = CoachAi.parseAnswer(text, s, ex, lastKg)
-        if (answer.askUser == null && !CoachAi.numbersOk(answer, question)) {
-            text = CoachAiClient.call("$prompt\n\nCheck: every number in answer must be in a fact you cite in fact_ids, with the same period.", CoachAi.ASK_SCHEMA)
+        // Jos jedan pokusaj ako broj nije iz cinjenica ili ako plan ima vezbu koje nema u katalogu (ili smeta korisniku).
+        val fixes = buildList {
+            if (answer.askUser == null && !CoachAi.numbersOk(answer, question)) add("every number in answer must be in a fact you cite in fact_ids, with the same period")
+            val bad = CoachAi.badPlanIds(text, s)
+            if (answer.askUser == null && bad.isNotEmpty()) add("these exercise_id are not in exercise_catalog or are in avoid_exercises: ${bad.joinToString(", ")}. " +
+                "Replace each with an exercise_id from exercise_catalog for the same muscle, keep every other exercise")
+        }
+        if (fixes.isNotEmpty()) {
+            text = CoachAiClient.call("$prompt\n\nCheck: " + fixes.joinToString("; ") + ".", CoachAi.ASK_SCHEMA)
             answer = CoachAi.parseAnswer(text, s, ex, lastKg)
         }
         rememberAnswer(key, text)
         return answer
+    }
+
+    /** Odgovor coacha kako ga coach vidi u nastavku razgovora: tekst i plan ili izmena koju je predlozio. */
+    fun chatText(a: AiAnswer): String = buildString {
+        append(a.askUser?.question ?: a.answer)
+        a.newPlan?.let { p -> append("\nPlan \"${p.name}\": " + p.items.joinToString("; ") { "${it.exerciseId} ${it.sets}x${it.repsMin}-${it.repsMax}" }) }
+        a.change?.let { c -> append("\nChange: ${c.routineExerciseId} ${c.sets}x${c.repsMin}-${c.repsMax}") }
     }
 
     /** Cuva poslednjih 20 odgovora. */
