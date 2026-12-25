@@ -566,30 +566,56 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
     }
     val scroll = rememberScrollState()
     val canShowHistory = qa.isEmpty() && history.isNotEmpty() && !busy
-    // Raniji razgovori su ispod polja za pitanje: prozor raste koliko se prevuce nagore i otkriva ih postepeno.
-    var reveal by remember { mutableStateOf(0f) }      // koliko piksela razgovora se vidi
+    // Raniji razgovori su ispod polja za pitanje. Prevlacenjem nagore prozor raste do vrha ekrana i postepeno ih otkriva;
+    // ako ih je malo, ispod ostaje prazan prostor. Na vrhu predlozi nestaju, a ostatak razgovora se skroluje.
+    var reveal by remember { mutableStateOf(0f) }      // visina prostora za razgovore, u pikselima
     var historyHeight by remember { mutableStateOf(0f) }
-    fun settle(up: Boolean) = scope.launch {
-        androidx.compose.animation.core.animate(reveal, if (up) historyHeight else 0f) { v, _ -> reveal = v }
+    var maxH by remember { mutableStateOf(0f) }         // najveca visina prozora
+    var colH by remember { mutableStateOf(0f) }         // trenutna visina prozora
+    var suggestH by remember { mutableStateOf(0f) }
+    var opened by remember { mutableStateOf(false) }
+    fun room() = (maxH - (colH - reveal)).coerceAtLeast(0f)   // koliko prozor jos moze da poraste
+    fun expand() {
+        if (opened) return
+        opened = true
+        // Predlozi nestaju, a prostor za razgovore preuzima njihovu visinu, pa prozor ostaje do vrha.
+        reveal = maxOf(reveal + suggestH, historyHeight)
     }
-    val pull = remember(canShowHistory, historyHeight) {
+    fun collapse() {
+        if (!opened) return
+        opened = false
+        reveal = (reveal - suggestH).coerceAtLeast(0f)
+    }
+    fun settle(up: Boolean) = scope.launch {
+        if (up) {
+            androidx.compose.animation.core.animate(reveal, reveal + room()) { v, _ -> reveal = v }
+            expand()
+        } else {
+            collapse()
+            androidx.compose.animation.core.animate(reveal, 0f) { v, _ -> reveal = v }
+        }
+    }
+    val pull = remember(canShowHistory) {
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
             override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-                if (!canShowHistory || available.y >= 0f || reveal >= historyHeight) return androidx.compose.ui.geometry.Offset.Zero
-                // Prozor je stigao do vrha ekrana: ostatak razgovora se samo skroluje.
-                if (scroll.maxValue > 0) { reveal = historyHeight; return androidx.compose.ui.geometry.Offset.Zero }
-                reveal = (reveal - available.y).coerceAtMost(historyHeight)
+                if (!canShowHistory || available.y >= 0f || opened) return androidx.compose.ui.geometry.Offset.Zero
+                val r = room()
+                if (r <= 0.5f) { expand(); return androidx.compose.ui.geometry.Offset.Zero }
+                reveal += minOf(-available.y, r)
+                if (-available.y >= r) expand()
                 return available
             }
             override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset,
                                       source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
                 if (!canShowHistory || available.y <= 0f || reveal <= 0f) return androidx.compose.ui.geometry.Offset.Zero
+                collapse()
                 reveal = (reveal - available.y).coerceAtLeast(0f)
                 return available
             }
             override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
-                if (!canShowHistory || reveal <= 0f || reveal >= historyHeight) return androidx.compose.ui.unit.Velocity.Zero
-                settle(if (available.y < -300f) true else if (available.y > 300f) false else reveal > historyHeight / 3)
+                if (!canShowHistory || reveal <= 0f || opened) return androidx.compose.ui.unit.Velocity.Zero
+                val full = reveal + room()
+                settle(if (available.y < -300f) true else if (available.y > 300f) false else reveal > full / 3)
                 return available
             }
         }
@@ -628,17 +654,20 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
                     contentAlignment = Alignment.Center) { Icon(Icons.Filled.ArrowUpward, tr("Pošalji", "Send"), Modifier.size(18.dp), tint = Color.White) }
             }
     }
+    val density = androidx.compose.ui.platform.LocalDensity.current
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Ds.s2) {
+      androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        maxH = constraints.maxHeight.toFloat()
         // Pocetni ekran: predlozi, polje za pitanje, a ispod njih raniji razgovori (prevlacenjem nagore).
         // U razgovoru je polje za pitanje uvek na dnu, iznad tastature; poruke se skroluju iznad njega.
-        Column(Modifier.fillMaxWidth().imePadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
+        Column(Modifier.fillMaxWidth().onSizeChanged { colH = it.height.toFloat() }.imePadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
         Column(Modifier.weight(1f, fill = false).nestedScroll(pull).verticalScroll(scroll).padding(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Pitaj Coach", "Ask Coach"),
                     Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ds.ink)
                 if (qa.isNotEmpty() && !busy) Text(tr("Nov razgovor", "New chat"),
-                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { qa.clear(); error = null; convId = null; reveal = 0f; replyTo = null }.padding(4.dp),
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { qa.clear(); error = null; convId = null; reveal = 0f; opened = false; replyTo = null }.padding(4.dp),
                     fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
             }
             qa.forEachIndexed { i, (q, a) ->
@@ -664,10 +693,12 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
                         Modifier.padding(top = 10.dp), fontSize = 12.sp, lineHeight = 17.sp, color = Ds.sub)
                 }
             }
-            // Predlozi blede dok se prevlace raniji razgovori i nestaju kad su razgovori otvoreni do kraja.
-            val opened = canShowHistory && historyHeight > 0f && reveal >= historyHeight
-            if (qa.isEmpty() && suggestions.isNotEmpty() && !opened) FlowRow(
-                Modifier.graphicsLayer { alpha = if (canShowHistory && historyHeight > 0f) 1f - 0.6f * (reveal / historyHeight).coerceIn(0f, 1f) else 1f },
+            // Predlozi blede dok se prevlace raniji razgovori i nestaju kad je prozor do vrha.
+            if (qa.isEmpty() && suggestions.isNotEmpty() && !(canShowHistory && opened)) FlowRow(
+                Modifier.onSizeChanged { suggestH = it.height.toFloat() + with(density) { 12.dp.toPx() } }.graphicsLayer {
+                    val full = reveal + room()
+                    alpha = if (canShowHistory && full > 0f) 1f - 0.6f * (reveal / full).coerceIn(0f, 1f) else 1f
+                },
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 suggestions.forEach { s ->
                     Text(s, Modifier.clip(RoundedCornerShape(16.dp)).background(Ds.s1).clickable { send(s) }.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -679,7 +710,6 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
             if (canShowHistory) {
                 if (reveal < 1f) Text(tr("Prevuci nagore za ranije razgovore", "Swipe up for earlier chats"), Modifier.fillMaxWidth(),
                     fontSize = 13.sp, color = Ds.faint, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                val density = androidx.compose.ui.platform.LocalDensity.current
                 Box(Modifier.fillMaxWidth().height(with(density) { reveal.toDp() }).clipToBounds()) {
                     Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).onSizeChanged { historyHeight = it.height.toFloat() },
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -689,7 +719,7 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
                                 val day = java.time.Instant.ofEpochMilli(c.updated).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
                                 val date = day.format(java.time.format.DateTimeFormatter.ofPattern(if (com.vukos.trening.i18n.Lang.en) "MMM d" else "d. MMM",
                                     if (com.vukos.trening.i18n.Lang.en) java.util.Locale.ENGLISH else java.util.Locale.forLanguageTag("sr-Latn")))
-                                Row2(c.title, divider = i < history.lastIndex, onClick = { open(c); reveal = 0f }) { Text(date, fontSize = 14.sp, color = Ds.sub) }
+                                Row2(c.title, divider = i < history.lastIndex, onClick = { open(c); reveal = 0f; opened = false }) { Text(date, fontSize = 14.sp, color = Ds.sub) }
                             }
                         }
                     }
@@ -701,6 +731,7 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
             if (qa.any { it.second != null }) Text(AI_NOTE, Modifier.fillMaxWidth().padding(top = 8.dp), fontSize = 12.sp, color = Ds.faint,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
+      }
     }
 }
 
