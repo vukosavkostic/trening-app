@@ -19,6 +19,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import com.vukos.trening.data.AskUser
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.layout.imePadding
@@ -491,6 +497,40 @@ fun NewPlanCard(plan: com.vukos.trening.data.NewPlan, modifier: Modifier = Modif
     }
 }
 
+/** Pitanje coacha (dizajn 13 do 15): dugmici preko cele sirine i "Nesto drugo" za svoj odgovor. Posle odgovora ostaje samo pitanje. */
+@Composable
+private fun AskUserCard(why: String, ask: AskUser, active: Boolean, replying: Boolean, onPick: (String) -> Unit, onOther: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ds.s1)
+        .then(if (replying) Modifier.border(1.dp, Accent, RoundedCornerShape(20.dp)) else Modifier).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.AutoMirrored.Outlined.HelpOutline, null, Modifier.size(14.dp), tint = Ds.aText)
+            Text(tr("COACH PITA", "COACH ASKS"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.7.sp, color = Ds.aText)
+        }
+        Text(ask.question, fontSize = if (active) 17.sp else 15.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
+        if (active) {
+            if (why.isNotBlank()) Text(why, fontSize = 14.sp, lineHeight = 20.sp, color = Ds.sub)
+            ask.options.forEach { opt ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(Ds.s2)
+                    .border(1.dp, Ds.line, RoundedCornerShape(14.dp)).clickable { onPick(opt) }.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(opt, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
+                    Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.sub)
+                }
+            }
+            Text(tr("Nešto drugo", "Something else"), Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(8.dp)).clickable(onClick = onOther)
+                .padding(horizontal = 12.dp, vertical = 6.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
+            if (ask.remember) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Ds.line))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Outlined.BookmarkBorder, null, Modifier.size(14.dp), tint = Ds.sub)
+                    Text(tr("Coach pamti odgovor. Menjaš ga u Coach pamti.", "Coach remembers the answer. Change it in Coach remembers."), fontSize = 12.sp, color = Ds.sub)
+                }
+            }
+        }
+    }
+}
+
 /* ---------- Pitaj Coach (F1, F3) ---------- */
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -505,6 +545,9 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+    // "Nesto drugo": korisnik pise svoj odgovor na pitanje coacha, a ne nov zahtev.
+    var replyTo by remember { mutableStateOf<Pair<String, AskUser>?>(null) }   // prvo pitanje i pitanje coacha
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { suggestions = runCatching { CoachStore.questions() }.getOrDefault(emptyList()) }
     fun open(c: CoachStore.Conversation) {
         qa.clear(); c.entries.forEach { e -> CoachStore.answerOf(e.answerJson)?.let { qa.add(e.question to it) } }
@@ -513,7 +556,7 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
     /** [shown] je tekst u balonu, [asked] ono sto coach dobija (posle dugmeta: prvo pitanje i odgovor). */
     fun send(shown: String, asked: String = shown) {
         if (shown.isBlank() || busy) return
-        busy = true; error = null; question = ""
+        busy = true; error = null; question = ""; replyTo = null
         val chat = qa.mapNotNull { (q, a) -> a?.let { q to CoachStore.chatText(it) } }
         qa.add(shown to null)
         scope.launch {
@@ -561,15 +604,35 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
     }
     // Posle svake nove poruke prikazuje se kraj razgovora.
     LaunchedEffect(qa.size, qa.lastOrNull()?.second) { kotlinx.coroutines.delay(60); scroll.animateScrollTo(scroll.maxValue) }
+    fun submit() {
+        val r = replyTo
+        if (r == null) { send(question); return }
+        val text = question.trim()
+        if (text.isEmpty()) return
+        if (r.second.remember) CoachStore.rememberUserAnswer(r.second.question, text)
+        send(text, "${r.first}\n(Your question: ${r.second.question} My answer: $text)")
+    }
     val input: @Composable () -> Unit = {
+            replyTo?.let { (_, ask) ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp)).background(Ds.s1),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(3.dp).height(52.dp).background(Accent))
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Text(tr("Odgovor na pitanje", "Answer to the question"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
+                        Text(ask.question, fontSize = 14.sp, color = Ds.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Box(Modifier.padding(end = 10.dp).size(28.dp).clip(CircleShape).background(Ds.s3).clickable { replyTo = null },
+                        contentAlignment = Alignment.Center) { Icon(Icons.Filled.Close, tr("Otkaži", "Cancel"), Modifier.size(14.dp), tint = Ds.ink) }
+                }
+            }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ds.s1).padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BasicTextField(question, { question = it.take(500) }, Modifier.weight(1f).heightIn(max = 120.dp),
+                BasicTextField(question, { question = it.take(500) }, Modifier.weight(1f).heightIn(max = 120.dp).focusRequester(focus),
                     textStyle = TextStyle(fontSize = 15.sp, color = Ds.ink), cursorBrush = SolidColor(Accent),
-                    decorationBox = { inner -> Box { if (question.isEmpty()) Text(tr("Pitaj o svom treningu", "Ask about your training"), color = Ds.faint, fontSize = 15.sp); inner() } })
-                Box(Modifier.size(36.dp).clip(CircleShape).background(if (question.isNotBlank() && !busy) Accent else Ds.s3).clickable { send(question) },
+                    decorationBox = { inner -> Box { if (question.isEmpty()) Text(if (replyTo != null) tr("Napiši svoj odgovor", "Write your answer") else tr("Pitaj o svom treningu", "Ask about your training"), color = Ds.faint, fontSize = 15.sp); inner() } })
+                Box(Modifier.size(36.dp).clip(CircleShape).background(if (question.isNotBlank() && !busy) Accent else Ds.s3).clickable { submit() },
                     contentAlignment = Alignment.Center) { Icon(Icons.Filled.ArrowUpward, tr("Pošalji", "Send"), Modifier.size(18.dp), tint = Color.White) }
             }
     }
@@ -583,33 +646,26 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
                 Text(tr("Pitaj Coach", "Ask Coach"),
                     Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ds.ink)
                 if (qa.isNotEmpty() && !busy) Text(tr("Nov razgovor", "New chat"),
-                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { qa.clear(); error = null; convId = null; reveal = 0f }.padding(4.dp),
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { qa.clear(); error = null; convId = null; reveal = 0f; replyTo = null }.padding(4.dp),
                     fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
             }
             qa.forEachIndexed { i, (q, a) ->
                 Text(q, Modifier.align(Alignment.End).clip(RoundedCornerShape(20.dp)).background(Accent).padding(horizontal = 14.dp, vertical = 10.dp),
                     fontSize = 15.sp, color = Color.White)
                 if (a == null) Text(tr("Coach čita tvoje podatke", "Coach is reading your data"), fontSize = 14.sp, color = Ds.sub)
+                else if (a.askUser != null) AskUserCard(a.answer, a.askUser, active = i == qa.lastIndex && !busy, replying = replyTo?.second == a.askUser,
+                    onPick = { opt ->
+                        val first = qa.getOrNull(i - 1)?.takeIf { it.second?.askUser == null }?.first ?: q
+                        if (a.askUser.remember) CoachStore.rememberUserAnswer(a.askUser.question, opt)
+                        send(opt, "$first\n(Your question: ${a.askUser.question} My answer: $opt)")
+                    },
+                    onOther = {
+                        replyTo = (qa.getOrNull(i - 1)?.takeIf { it.second?.askUser == null }?.first ?: q) to a.askUser
+                        scope.launch { kotlinx.coroutines.delay(50); runCatching { focus.requestFocus() } }
+                    })
                 else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ds.s1).padding(14.dp)) {
                     // Kao u dizajnu (F4): odgovor, izmena ili nov plan, pa izvori na dnu kartice.
                     Text(a.answer, fontSize = 15.sp, lineHeight = 22.sp, color = Ds.ink)
-                    a.askUser?.let { ask ->
-                        Text(ask.question, Modifier.padding(top = 10.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
-                        // Dugmici samo na poslednjem pitanju; odgovor se salje coachu zajedno sa prvim pitanjem.
-                        if (i == qa.lastIndex && !busy) {
-                            val first = qa.getOrNull(i - 1)?.takeIf { it.second?.askUser == null }?.first ?: q
-                            FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                (ask.options + tr("Ti izaberi", "You choose")).forEachIndexed { k, opt ->
-                                    val choose = k == ask.options.size
-                                    Text(opt, Modifier.clip(RoundedCornerShape(16.dp)).background(if (choose) Ds.s3 else Accent).clickable {
-                                        if (ask.remember && !choose) CoachStore.rememberUserAnswer(ask.question, opt)
-                                        val reply = if (choose) "Choose for me, without asking again." else opt
-                                        send(opt, "$first\n(Your question: ${ask.question} My answer: $reply)")
-                                    }.padding(horizontal = 14.dp, vertical = 8.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                                }
-                            }
-                        }
-                    }
                     a.change?.let { PlanChangeCard(it, Modifier.padding(top = 10.dp)) }
                     a.newPlan?.let { NewPlanCard(it, Modifier.padding(top = 10.dp)) }
                     if (a.sources.isNotEmpty()) Text(tr("Izvori: ", "Sources: ") + a.sources.joinToString("; "),
