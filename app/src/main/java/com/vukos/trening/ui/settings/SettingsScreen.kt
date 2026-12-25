@@ -189,7 +189,7 @@ private fun SyncSection() {
     if (confirmRestore) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmRestore = false },
         title = { Text(tr("Vrati iz Notiona?", "Restore from Notion?")) },
-        text = { Text(tr("Dodaju se planovi, treninzi, merenja i obroci iz Notiona kojih nema na telefonu. Postojeći podaci se ne menjaju.", "Plans, workouts, check-ins and meals from Notion that are missing on this phone are added. Existing data is not changed.")) },
+        text = { Text(tr("Dodaju se planovi, treninzi, merenja, obroci i razgovori sa coachom iz Notiona kojih nema na telefonu. Postojeći podaci se ne menjaju.", "Plans, workouts, check-ins, meals and coach chats from Notion that are missing on this phone are added. Existing data is not changed.")) },
         confirmButton = {
             androidx.compose.material3.TextButton(onClick = {
                 confirmRestore = false; restoring = true; restoreMsg = null
@@ -197,7 +197,7 @@ private fun SyncSection() {
                     runCatching { com.vukos.trening.notion.NotionSync.restore(settings) }
                         .onSuccess { r ->
                             restoreMsg = tr("Vraćeno: ${r.routines} planova, ${r.workouts} treninga (${r.sets} setova), ", "Restored: ${r.routines} plans, ${r.workouts} workouts (${r.sets} sets), ") +
-                                tr("${r.body} merenja, ${r.food} obroka, ${r.exercises} vežbi.", "${r.body} check-ins, ${r.food} meals, ${r.exercises} exercises.")
+                                tr("${r.body} merenja, ${r.food} obroka, ${r.exercises} vežbi, ${r.chats} razgovora sa coachom.", "${r.body} check-ins, ${r.food} meals, ${r.exercises} exercises, ${r.chats} coach chats.")
                         }
                         .onFailure { restoreMsg = tr("Neuspešno: ${it.message}", "Failed: ${it.message}") }
                     restoring = false
@@ -368,6 +368,7 @@ fun SettingsScreen(
     onGoals: () -> Unit,
     onReminders: () -> Unit,
     onCoach: () -> Unit = {},
+    onClaude: () -> Unit = {},
     onHelp: () -> Unit,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -401,11 +402,13 @@ fun SettingsScreen(
             DsRow(tr("Ciljevi", "Goals"), goals, onClick = onGoals)
             DsRow(tr("Podrazumevani odmor", "Default rest"), com.vukos.trening.ui.workout.RestTimer.mmss(restDefault), divider = false) { sheet = "rest" }
         }
-        DsGroup("Coach") {
-            DsRow(tr("Online coach", "Online coach"), if (settings.onlineCoach && settings.anthropicKey != null) tr("Uključen", "On") else tr("Isključen", "Off"), divider = false, onClick = onCoach)
+        // Online coach se pojavljuje tek kad je Claude povezan.
+        if (settings.anthropicKey != null) DsGroup("Coach") {
+            DsRow(tr("Online coach", "Online coach"), if (settings.onlineCoach) tr("Uključen", "On") else tr("Isključen", "Off"), divider = false, onClick = onCoach)
         }
         DsGroup(tr("Podaci", "Data")) {
             DsRow("Notion", if (settings.notionConfigured) tr("Povezano", "Connected") else tr("Nije povezano", "Not connected"), onClick = onNotion)
+            DsRow("Claude", if (settings.anthropicKey != null) tr("Povezano", "Connected") else tr("Nije povezano", "Not connected"), onClick = onClaude)
             DsRow(
                 tr("Rezervna kopija", "Backup"),
                 if (backupAt == 0L) tr("Nikad", "Never") else java.time.Instant.ofEpochMilli(backupAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate().srRelative().replaceFirstChar { it.uppercase() },

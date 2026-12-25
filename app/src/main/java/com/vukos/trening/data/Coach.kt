@@ -10,7 +10,9 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /** Jedan savet: naslov, recenica sa brojevima, razlog i izvor (razlog i izvor se otvaraju na ikonicu). */
-data class CoachTip(val id: String, val title: String, val text: String, val why: String, val source: String)
+data class CoachTip(val id: String, val title: String, val text: String, val why: String, val source: String,
+    /** Tvoji podaci na kojima savet pociva (prikazuju se u "Zašto"). */
+    val data: String = "")
 
 /**
  * Coach: pravila iz istrazivanja o treningu snage, primenjena na tvoje podatke (bez interneta).
@@ -257,6 +259,104 @@ object Coach {
             tr("Posle 4 do 8 teških nedelja lakša nedelja smanjuje umor, pa snaga posle nje lakše raste.",
                 "After 4 to 8 hard weeks a lighter week lowers fatigue, so strength rises more easily afterwards."),
             "Bell i sar. 2023, Sports Medicine Open (konsenzus trenera i istraživača)",
+            tr("Nedelja zaredom sa bar 2 treninga: $streak. Uobičajeno nedeljno: $median radnih setova.",
+                "Weeks in a row with at least 2 workouts: $streak. Usual week: $median working sets.") +
+                (if (falling > 0) tr(" Vežbe kod kojih je snaga pala bar 5%: $falling.", " Exercises where strength dropped at least 5%: $falling.") else ""),
+        )
+    }
+
+    /** Aktivni planovi po redu, od onog koji je sledeci posle poslednjeg uradjenog. */
+    fun planOrder(active: List<Routine>, finished: List<Workout>): List<Routine> {
+        if (active.isEmpty()) return emptyList()
+        val last = finished.filter { it.routineId != null }.maxByOrNull { it.startedAt }?.routineId
+        val lastIdx = active.indexOfFirst { it.id == last }
+        return (1..active.size).map { active[(lastIdx + it).mod(active.size)] }
+    }
+
+    /**
+     * Blizu rekorda: u planu koji je danas na redu (ili koji coach predlaze) postoji vezba kod koje je
+     * prosli trening bio na 97% do 100% najboljeg procenjenog 1RM, ali ga nije oborio. Bira se najbliza.
+     */
+    fun nearRecord(
+        today: LocalDate,
+        routines: List<Routine>,
+        items: List<RoutineExercise>,
+        workouts: List<Workout>,
+        doneSets: List<WorkoutSet>,
+        exercises: Map<String, Exercise>,
+        planId: String? = null,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): CoachTip? {
+        val active = routines.filter { !it.deleted }.sortedBy { it.sortOrder }
+        val finished = workouts.filter { it.finishedAt != null && !it.deleted }
+        val plan = active.firstOrNull { it.id == planId } ?: planOrder(active, finished).firstOrNull() ?: return null
+        val working = doneSets.filter { it.done && WorkoutMath.isWorking(it) && (it.weightKg ?: 0.0) > 0 && (it.reps ?: 0) > 0 }
+        data class Near(val ex: Exercise, val ratio: Double, val record: WorkoutSet, val last: WorkoutSet)
+        val best = items.filter { it.routineId == plan.id }.mapNotNull { item ->
+            val ex = exercises[item.exerciseId]?.takeIf { it.trackType == TrackType.WEIGHT } ?: return@mapNotNull null
+            val ss = ExerciseStats.sessions(ex.id, finished, working, zone).filter { it.sets.isNotEmpty() }
+            if (ss.size < 3 || ss.last().date.isBefore(today.minusDays(30))) return@mapNotNull null
+            fun top(x: ExerciseSession) = x.sets.maxBy { ExerciseStats.epley(it.weightKg ?: 0.0, it.reps ?: 0) }
+            val rec = ss.dropLast(1).map { top(it) }.maxBy { ExerciseStats.epley(it.weightKg ?: 0.0, it.reps ?: 0) }
+            val recRm = ExerciseStats.epley(rec.weightKg ?: 0.0, rec.reps ?: 0)
+            val lastTop = top(ss.last())
+            val ratio = ExerciseStats.epley(lastTop.weightKg ?: 0.0, lastTop.reps ?: 0) / recRm
+            if (recRm > 0 && ratio >= 0.97 && ratio < 1.0) Near(ex, ratio, rec, lastTop) else null
+        }.maxByOrNull { it.ratio } ?: return null
+        fun set(w: WorkoutSet) = "${WorkoutMath.fmtKg(w.weightKg ?: 0.0)} kg × ${w.reps}"
+        return CoachTip(
+            "near_pr",
+            tr("Blizu rekorda: ${best.ex.name}", "Close to a record: ${best.ex.name}"),
+            tr("Rekord je ${set(best.record)}, prošli put ${set(best.last)}. Danas u ${plan.name} možeš da ga oboriš.",
+                "Your record is ${set(best.record)}, last time ${set(best.last)}. Today in ${plan.name} you can beat it."),
+            tr("Procena maksimuma (1RM) računa se iz težine i ponavljanja. Prošli trening je bio na manje od 3% od rekorda.",
+                "The max estimate (1RM) comes from weight and reps. Last workout was within 3% of the record."),
+            "Epley 1985 (formula za procenu 1RM)",
+        )
+    }
+
+    /* ---------- Predlog za danas ---------- */
+
+    /**
+     * Danas je bolji drugi plan: plan koji je po redu (posle poslednjeg uradjenog) opterecuje misice trenirane juce,
+     * a drugi plan ih ne opterecuje. Misic se racuna kao treniran juce od 3 radna seta.
+     */
+    fun today(
+        today: LocalDate,
+        routines: List<Routine>,
+        items: List<RoutineExercise>,
+        workouts: List<Workout>,
+        doneSets: List<WorkoutSet>,
+        exercises: Map<String, Exercise>,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): CoachTip? {
+        val active = routines.filter { !it.deleted }.sortedBy { it.sortOrder }
+        if (active.size < 2) return null
+        val finished = workouts.filter { it.finishedAt != null && !it.deleted }
+        val dateOf = finished.associate { it.id to JournalStats.dateOf(it, zone) }
+        if (dateOf.values.any { it == today }) return null
+        val yIds = dateOf.filterValues { it == today.minusDays(1) }.keys
+        val ySets = doneSets.filter { it.workoutId in yIds && it.done && WorkoutMath.isWorking(it) }
+        val yCredit = ySets.groupBy { exercises[it.exerciseId]?.primaryMuscle }.filterKeys { it != null && it in MAJOR }
+            .mapValues { it.value.size }.filterValues { it >= 3 }
+        if (yCredit.isEmpty()) return null
+        fun muscles(r: Routine) = items.filter { it.routineId == r.id }.mapNotNull { exercises[it.exerciseId]?.primaryMuscle }.filter { it in MAJOR }.toSet()
+        val order = planOrder(active, finished)
+        val next = order.first()
+        val overlap = muscles(next).filter { it in yCredit }
+        if (overlap.isEmpty()) return null
+        val alt = order.drop(1).firstOrNull { r -> muscles(r).isNotEmpty() && muscles(r).none { it in yCredit } } ?: return null
+        val names = list(overlap.map { muscleName(it).lowercase() })
+        return CoachTip(
+            "today",
+            tr("Danas je bolji ${alt.name}", "${alt.name} is better today"),
+            tr("Po redu je ${next.name}, ali si juče trenirao $names. ${alt.name} radi druge mišiće.",
+                "${next.name} is next, but you trained $names yesterday. ${alt.name} works other muscles."),
+            tr("Mišiću posle teškog treninga treba oko 2 dana da se oporavi. Ako ga radiš ponovo pre toga, setovi su slabiji. Odmoran mišić radi punom snagom.",
+                "After a hard workout a muscle needs about 2 days to recover. If you train it again sooner, your sets are weaker. A rested muscle works at full strength."),
+            "Schoenfeld, Ogborn i Krieger 2016, Sports Medicine (meta-analiza učestalosti treninga)",
+            tr("Juče: ", "Yesterday: ") + yCredit.entries.sortedByDescending { it.value }
+                .joinToString(", ") { (m, n) -> "${muscleName(m!!).lowercase()} $n ${tr(if (n in 2..4) "seta" else "setova", "sets")}" } + ".",
         )
     }
 
@@ -299,9 +399,20 @@ object Coach {
     private fun progression(ex: Exercise, sets: List<WorkoutSet>, target: RoutineExercise?): CoachTip? {
         if (ex.trackType != TrackType.WEIGHT) return null
         val top = target?.repsMax ?: target?.repsMin ?: 12
-        if (sets.isEmpty() || sets.any { (it.reps ?: 0) < top || (it.weightKg ?: 0.0) <= 0.0 }) return null
+        if (sets.isEmpty() || sets.any { (it.weightKg ?: 0.0) <= 0.0 }) return null
+        val allTop = sets.none { (it.reps ?: 0) < top }
+        val easy = !allTop && WorkoutMath.easy(sets, target)
+        if (!allTop && !easy) return null
         val kg = sets.maxOf { it.weightKg!! }
         val next = kg + WorkoutMath.PROGRESSION_STEP_KG
+        if (easy) return CoachTip(
+            "progress_${ex.id}", ex.name,
+            tr("Sledeći put ${kgText(next)} kg. U svim setovima ti je ostalo bar 3 ponavljanja u rezervi.",
+                "Next time ${kgText(next)} kg. You had at least 3 reps in reserve in every set."),
+            tr("Kad posle svakog seta ostane 3 ili više ponavljanja u rezervi, težina je preniska za rast. Mišić najviše dobija od setova koji se završe 0 do 3 ponavljanja pre otkaza.",
+                "When 3 or more reps are left in reserve after every set, the weight is too light for growth. Muscles gain most from sets that end 0 to 3 reps before failure."),
+            "Refalo i sar. 2023, Sports Medicine (meta-analiza o blizini otkaza); Helms i sar. 2016, Strength and Conditioning Journal (RIR skala)",
+        )
         return CoachTip(
             "progress_${ex.id}", ex.name,
             tr("Sledeći put ${kgText(next)} kg. Uradio si $top ponavljanja u svim setovima na ${kgText(kg)} kg.",

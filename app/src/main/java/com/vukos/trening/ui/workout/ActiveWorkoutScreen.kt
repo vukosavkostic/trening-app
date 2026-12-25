@@ -108,6 +108,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vukos.trening.TreningApp
 import com.vukos.trening.data.Exercise
+import com.vukos.trening.data.ExerciseSwap
+import com.vukos.trening.data.ExerciseRest
+import com.vukos.trening.data.ReadinessStore
 import com.vukos.trening.data.ExerciseMetric
 import com.vukos.trening.data.ExerciseStats
 import com.vukos.trening.data.JournalStats
@@ -173,13 +176,23 @@ fun ActiveWorkoutScreen(
     val picked = savedState?.getStateFlow<ArrayList<String>?>("picked", null)?.collectAsStateWithLifecycle()
     // Mesto vezbe koja se menja ("Zameni vežbu"), ili -1 kad se vezbe dodaju.
     var replacing by rememberSaveable { mutableIntStateOf(-1) }
+    // Zamena i u planu (prekidac u listu za zamenu), pamti se dok je otvorena lista vezbi.
+    var replaceInPlan by rememberSaveable { mutableStateOf(false) }
+    var swapFor by remember { mutableStateOf<Int?>(null) }
+    suspend fun swap(pos: Int, newId: String, inPlan: Boolean) {
+        val oldId = sets.firstOrNull { it.exercisePosition == pos }?.exerciseId
+        WorkoutRepo.replaceExercise(workoutId, pos, newId)
+        val rid = workout?.routineId
+        if (inPlan && rid != null && oldId != null) WorkoutRepo.replaceInPlan(rid, oldId, newId)
+    }
     LaunchedEffect(picked?.value) {
         picked?.value?.let { ids ->
             savedState["picked"] = null
             val pos = replacing
             replacing = -1
-            if (pos >= 0) ids.firstOrNull()?.let { WorkoutRepo.replaceExercise(workoutId, pos, it) }
+            if (pos >= 0) ids.firstOrNull()?.let { swap(pos, it, replaceInPlan) }
             else WorkoutRepo.addExercises(workoutId, ids)
+            replaceInPlan = false
         }
     }
     // Trening je zavrsen ili odbacen negde drugde.
@@ -241,8 +254,35 @@ fun ActiveWorkoutScreen(
     val curEx = curSets.firstOrNull()?.let { byId[it.exerciseId] }
     val curPrev = curSets.firstOrNull()?.let { previous[it.exerciseId] }.orEmpty()
     val curTarget = curSets.firstOrNull()?.let { targets[it.exerciseId] }
+    // Odmor za ovu vezbu; za vezbu za koju aplikacija nije sigurna coach jednom predlozi vreme.
+    var restTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(curEx?.id) { curEx?.let { ExerciseRest.ensure(it); restTick++ } }
+    val curRest = remember(curEx?.id, restTick, RestTimer.endsAt) { ExerciseRest.forExercise(curEx) }
     val listState = rememberLazyListState()
     LaunchedEffect(idx) { listState.scrollToItem(0) }
+
+    // Spremnost: pita se jednom na pocetku treninga (pre prvog stikliranog seta).
+    var readiness by remember(workoutId) { mutableStateOf(ReadinessStore.forWorkout(workoutId)) }
+    var askReady by remember(workoutId) { mutableStateOf(false) }
+    LaunchedEffect(workoutId, loadedSets == null) {
+        if (loadedSets != null && sets.isNotEmpty() && sets.none { it.done } && !ReadinessStore.asked(workoutId)) askReady = true
+    }
+    var lightDecision by remember(workoutId) { mutableStateOf(ReadinessStore.decision(workoutId)) }
+    fun applyLighter() {
+        // Jedan radni set manje po vezbi (ako ih ima bar 2 neuradjena) i 5% manja tezina na neuradjenim radnim setovima.
+        scope.launch {
+            groups.values.forEach { g ->
+                val ex = g.first().exerciseId
+                val open = g.filter { !it.done && it.setType != SetType.WARMUP }.sortedBy { it.setIndex }
+                val drop = open.lastOrNull()?.takeIf { g.count { it.setType != SetType.WARMUP } >= 2 && open.size >= 1 }
+                open.filter { it.id != drop?.id }.forEach { st ->
+                    val kg = st.weightKg ?: WorkoutMath.hint(st.setIndex, previous[ex].orEmpty(), targets[ex], st.setType, g).first
+                    if (kg != null && kg > 0) WorkoutRepo.updateSet(st.copy(weightKg = com.vukos.trening.data.Readiness.lighter(kg)))
+                }
+                drop?.let { WorkoutRepo.deleteSet(it) }
+            }
+        }
+    }
 
     val elapsedSec = workout?.let { ((now - it.startedAt) / 1000).coerceAtLeast(0) } ?: 0L
     val planName = workout?.name ?: tr("Trening", "Workout")
@@ -313,6 +353,13 @@ fun ActiveWorkoutScreen(
                         }
                     }
                 }
+                readiness?.takeIf { it.low && lightDecision == null }?.let { r ->
+                    item(key = "lighter") {
+                        LighterCard(r,
+                            onApply = { applyLighter(); ReadinessStore.decide(workoutId, true); lightDecision = "applied" },
+                            onNormal = { ReadinessStore.decide(workoutId, false); lightDecision = "normal" })
+                    }
+                }
                 if (curPos == null) item {
                     Text(
                         tr("Još nema vežbi.\nDodaj prvu i loguj usput.", "No exercises yet.\nAdd the first one and log as you go."),
@@ -326,7 +373,7 @@ fun ActiveWorkoutScreen(
                             onOpen = { curEx?.let { onOpenExercise(it.id) } },
                             onNote = { noteFor = curEx },
                             onRemove = { scope.launch { WorkoutRepo.removeExercise(workoutId, curPos) } },
-                            onReplace = { replacing = curPos; onReplaceExercise() },
+                            onReplace = { swapFor = curPos },
                         )
                     }
                     item(key = "sets-$curPos") {
@@ -335,7 +382,7 @@ fun ActiveWorkoutScreen(
                             onUpdate = { s -> scope.launch { WorkoutRepo.updateSet(s) } },
                             onDelete = { s -> scope.launch { WorkoutRepo.deleteSet(s) } },
                             onChecked = { done ->
-                                RestTimer.start()
+                                RestTimer.start(ExerciseRest.forExercise(byId[done.exerciseId]).first, done.exerciseId)
                                 // Stvarna pauza posle prethodnog seta iste vezbe.
                                 RestTimer.markDone(done.id, done.exerciseId)?.let { (prevId, sec) ->
                                     sets.firstOrNull { it.id == prevId }?.let { p -> scope.launch { WorkoutRepo.updateSet(p.copy(restSec = sec)) } }
@@ -361,7 +408,7 @@ fun ActiveWorkoutScreen(
             }
 
             RestBar(
-                now = now, upNextValue = upNext.second,
+                now = now, upNextValue = upNext.second, idleSec = curRest.first, exerciseId = curEx?.id,
                 onOpen = { if (RestTimer.active()) restOpen = true },
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             )
@@ -374,9 +421,36 @@ fun ActiveWorkoutScreen(
         ) {
             RestFullScreen(
                 now = now, title = curEx?.name ?: planName, elapsedSec = elapsedSec, upNext = upNext,
+                restNote = curEx?.let { restNote(it, curRest) },
                 onClose = { restOpen = false }, onDefault = { restSheet = true },
             )
         }
+    }
+
+    if (askReady) {
+        val muscles = remember(groups.keys, byId) {
+            groups.values.mapNotNull { g -> byId[g.first().exerciseId]?.primaryMuscle }.distinct()
+                .mapNotNull { com.vukos.trening.data.muscleLabels[it] }.take(5).joinToString(", ")
+        }
+        ReadinessSheet(
+            muscles = muscles,
+            onDone = { sleep, energy, sore, min ->
+                val r = com.vukos.trening.data.Readiness(java.time.LocalDate.now(), workoutId, sleep, energy, sore, min)
+                ReadinessStore.save(r); readiness = r; askReady = false
+            },
+            onSkip = { ReadinessStore.skip(workoutId); askReady = false },
+        )
+    }
+
+    swapFor?.let { pos ->
+        val ex = groups[pos]?.firstOrNull()?.let { byId[it.exerciseId] }
+        if (ex == null) swapFor = null else SwapSheet(
+            current = ex, all = exercises, inWorkout = sets.map { it.exerciseId }.toSet(), workoutId = workoutId,
+            planName = workout?.routineId?.takeIf { targets.containsKey(ex.id) }?.let { workout?.name },
+            onPick = { new, inPlan -> swapFor = null; scope.launch { swap(pos, new.id, inPlan) } },
+            onList = { inPlan -> swapFor = null; replaceInPlan = inPlan; replacing = pos; onReplaceExercise() },
+            onDismiss = { swapFor = null },
+        )
     }
 
     if (restSheet) {
@@ -557,6 +631,8 @@ private fun SetTable(
         shown.associate { s -> s.id to (SetType.short(s.setType)?.takeIf { s.setType == SetType.WARMUP } ?: "${++n}") }
     }
     val firstOpen = shown.firstOrNull { !it.done }?.id
+    // Set za koji se pita koliko je ponavljanja ostalo u rezervi (posle stikliranja).
+    var rirFor by remember { mutableStateOf<String?>(null) }
     val n = shown.size
     var dragIdx by remember { mutableIntStateOf(-1) }
     var dragDy by remember { mutableFloatStateOf(0f) }
@@ -607,12 +683,19 @@ private fun SetTable(
                     )
                 }
                 SetRow(
-                    s, labels[s.id] ?: "${s.setIndex}", s.id == firstOpen, previous, target, shown, track, onUpdate, onDelete, onChecked,
+                    s, labels[s.id] ?: "${s.setIndex}", s.id == firstOpen, previous, target, shown, track, onUpdate, onDelete,
+                    { done ->
+                        rirFor = if (track != com.vukos.trening.data.TrackType.TIME && done.setType != SetType.WARMUP) done.id else null
+                        onChecked(done)
+                    },
                     modifier = rowMod, handle = handle,
                     onMoveUp = if (i > 0) ({ move(i, i - 1) }) else null,
                     onMoveDown = if (i < n - 1) ({ move(i, i + 1) }) else null,
                 )
             }
+        }
+        shown.firstOrNull { it.id == rirFor && it.done }?.let { s ->
+            RirAsk(s.rir) { v -> onUpdate(s.copy(rir = v)); rirFor = null }
         }
         Text(tr("+ Dodaj set", "+ Add set"), Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onAddSet).padding(12.dp),
             fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
@@ -684,10 +767,15 @@ private fun SetRow(
                     onClick = { typeMenu = false; onDelete(set) })
             }
         }
-        Text(
-            prev?.let { if (withKg) "${WorkoutMath.fmtKg(it.weightKg)} × ${it.reps ?: "-"}" else "${it.reps ?: "-"}$unit" } ?: "—",
-            Modifier.weight(1f), fontSize = 15.sp, color = Ds.faint, maxLines = 1,
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                prev?.let { if (withKg) "${WorkoutMath.fmtKg(it.weightKg)} × ${it.reps ?: "-"}" else "${it.reps ?: "-"}$unit" } ?: "—",
+                fontSize = 15.sp, color = Ds.faint, maxLines = 1,
+            )
+            if (set.done) set.rir?.let { r ->
+                Text(tr("${rirLabel(r)} u rezervi", "${rirLabel(r)} in reserve"), fontSize = 12.sp, color = Ds.sub, maxLines = 1)
+            }
+        }
       }
         if (withKg) NumField(kg, WorkoutMath.fmtKg(hintKg), true, ink, Modifier.width(ColKg), next = true) {
             kg = it; onUpdate(set.copy(weightKg = WorkoutMath.parseKg(it), reps = WorkoutMath.parseReps(reps)))
@@ -716,6 +804,42 @@ private fun SetRow(
                     },
                 contentAlignment = Alignment.Center,
             ) { if (set.done) Icon(Icons.Filled.Check, tr("Urađeno", "Done"), Modifier.size(16.dp), tint = Color.White) }
+        }
+    }
+}
+
+/** Tekst ispod tajmera: koliko je odmor za ovu vezbu i odakle je to vreme. */
+private fun restNote(ex: Exercise, rest: Pair<Int, ExerciseRest.From>): String? {
+    val t = RestTimer.mmss(rest.first)
+    return when (rest.second) {
+        ExerciseRest.From.USER -> tr("Za ${ex.name} odmor $t, tvoje vreme", "Rest for ${ex.name} $t, your time")
+        ExerciseRest.From.COACH -> tr("Za ${ex.name} odmor $t, predlog coacha", "Rest for ${ex.name} $t, Coach suggestion")
+        ExerciseRest.From.TABLE -> tr("Za ${ex.name} odmor $t", "Rest for ${ex.name} $t")
+        ExerciseRest.From.DEFAULT -> null
+    }
+}
+
+/** "0", "1", "2", "3+". */
+private fun rirLabel(r: Int) = if (r >= 3) "3+" else "$r"
+
+/** Posle stikliranog seta: koliko je jos ponavljanja moglo (RIR). Dodir sacuva i sakrije pitanje. */
+@Composable
+private fun RirAsk(current: Int?, onPick: (Int) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(16.dp)).background(Ds.s1).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(tr("Koliko si još mogao?", "How many more could you do?"), fontSize = 14.sp, color = Ds.sub)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            (0..3).forEach { v ->
+                val on = current == v
+                Box(
+                    Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(20.dp))
+                        .background(if (on) Accent else Ds.s2)
+                        .clickable { onPick(v) },
+                    contentAlignment = Alignment.Center,
+                ) { Text(rirLabel(v), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else Ds.ink) }
+            }
         }
     }
 }
@@ -749,7 +873,7 @@ private fun NumField(value: String, hint: String, decimal: Boolean, ink: Color, 
 
 /** Donja traka: odmor koji tece (dodir otvara tajmer), ili sledeci set. */
 @Composable
-private fun RestBar(now: Long, upNextValue: String, onOpen: () -> Unit, modifier: Modifier) {
+private fun RestBar(now: Long, upNextValue: String, idleSec: Int, exerciseId: String?, onOpen: () -> Unit, modifier: Modifier) {
     val resting = RestTimer.active(now)
     val rem = RestTimer.remainingSec(now)
     val frac = if (resting && RestTimer.totalSec > 0) rem.toFloat() / RestTimer.totalSec else 0f
@@ -764,13 +888,13 @@ private fun RestBar(now: Long, upNextValue: String, onOpen: () -> Unit, modifier
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(tr("Odmor", "Rest"), fontSize = 13.sp, color = Ds.sub)
-                Text(RestTimer.mmss(if (resting) rem else RestTimer.defaultSec), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink,
+                Text(RestTimer.mmss(if (resting) rem else idleSec), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Pill("+15s", Ds.s3, Ds.ink) { RestTimer.add(15) }
                 Pill(if (resting) tr("Preskoči", "Skip") else tr("Kreni", "Start"), Ds.ink, Ds.bg) {
-                    if (resting) RestTimer.skip() else RestTimer.start()
+                    if (resting) RestTimer.skip() else RestTimer.start(idleSec, exerciseId)
                 }
             }
         }
@@ -786,7 +910,7 @@ private fun Pill(text: String, bg: Color, ink: Color, onClick: () -> Unit) {
 
 /** Tajmer odmora preko celog ekrana. */
 @Composable
-private fun RestFullScreen(now: Long, title: String, elapsedSec: Long, upNext: Pair<String, String>, onClose: () -> Unit, onDefault: () -> Unit) {
+private fun RestFullScreen(now: Long, title: String, elapsedSec: Long, upNext: Pair<String, String>, restNote: String?, onClose: () -> Unit, onDefault: () -> Unit) {
     val rem = RestTimer.remainingSec(now)
     val total = RestTimer.totalSec.coerceAtLeast(1)
     val frac by animateFloatAsState(rem.toFloat() / total, tween(1000), label = "ring")
@@ -815,6 +939,7 @@ private fun RestFullScreen(now: Long, title: String, elapsedSec: Long, upNext: P
                     Text(tr("ODMOR", "REST"), fontSize = 13.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.78.sp, color = Ds.sub)
                     Text(RestTimer.mmss(rem), fontSize = 84.sp, fontWeight = FontWeight.Light, letterSpacing = (-3.36).sp, lineHeight = 88.sp, color = Ds.ink)
                     Text(tr("od ${RestTimer.mmss(total)}", "of ${RestTimer.mmss(total)}"), fontSize = 15.sp, color = Ds.faint)
+                    restNote?.let { Text(it, Modifier.padding(top = 6.dp, start = 24.dp, end = 24.dp), fontSize = 13.sp, color = Ds.sub, textAlign = TextAlign.Center) }
                     Row(
                         Modifier.padding(top = 10.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onDefault).padding(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
@@ -1102,4 +1227,207 @@ private fun NoteDialog(exercise: Exercise, onDismiss: () -> Unit, onSave: (Strin
         confirmButton = { TextButton(onClick = { onSave(text) }) { Text(tr("Sačuvaj", "Save")) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Otkaži", "Cancel")) } },
     )
+}
+
+/**
+ * Zamena vezbe tokom treninga: 3 vezbe za isti misic (prvo one koje su vec radjene), bez onih koje smetaju.
+ * Kad je u Coach pamti upisana povreda ili bol i Claude je povezan, coach bira medju kandidatima i kaze zasto.
+ * "Nađi vežbu sam" otvara celu listu vezbi kao ranije.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SwapSheet(
+    current: Exercise,
+    all: List<Exercise>,
+    inWorkout: Set<String>,
+    workoutId: String,
+    planName: String?,
+    onPick: (Exercise, Boolean) -> Unit,
+    onList: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val db = TreningApp.instance.db
+    val settings = TreningApp.instance.settings
+    val injuries = settings.coachInjuries.trim()
+    var counts by remember { mutableStateOf<Map<String, Int>?>(null) }
+    LaunchedEffect(Unit) { counts = db.workouts().exerciseCounts().associate { it.exerciseId to it.n } }
+    val candidates = remember(counts) {
+        counts?.let { ExerciseSwap.candidates(current, all, it, com.vukos.trening.data.CoachStore.avoided(), inWorkout) }.orEmpty()
+    }
+    // Coach bira prema povredi (samo kad je nesto upisano i Claude je povezan).
+    val useCoach = injuries.isNotEmpty() && com.vukos.trening.data.CoachStore.enabled && com.vukos.trening.data.CoachStore.online()
+    var picked by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    LaunchedEffect(candidates, useCoach) {
+        if (!useCoach || candidates.isEmpty()) return@LaunchedEffect
+        picked = runCatching {
+            com.vukos.trening.data.CoachAi.parseSwap(
+                com.vukos.trening.data.CoachAiClient.call(
+                    com.vukos.trening.data.CoachAi.swapPrompt(current, candidates, injuries, if (com.vukos.trening.i18n.Lang.en) "en" else "sr"),
+                    com.vukos.trening.data.CoachAi.SWAP_SCHEMA,
+                ),
+                candidates.map { it.id }.toSet(),
+            )
+        }.getOrDefault(emptyList())
+    }
+    val byId = remember(candidates) { candidates.associateBy { it.id } }
+    val coachList = picked?.mapNotNull { (id, why) -> byId[id]?.let { it to why } }?.takeIf { it.isNotEmpty() }
+    val shown: List<Pair<Exercise, String?>> = coachList ?: candidates.take(3).map { it to null }
+    // "Radio si ..." za vezbe koje su vec radjene.
+    val last = remember { mutableStateMapOf<String, String>() }
+    LaunchedEffect(shown.map { it.first.id }) {
+        shown.forEach { (ex, _) ->
+            if (ex.id in last) return@forEach
+            val prev = db.workouts().previousSets(ex.id, workoutId).filter { it.setType != SetType.WARMUP }
+            val top = prev.maxByOrNull { it.weightKg ?: 0.0 }
+            last[ex.id] = when {
+                top == null -> ""
+                ex.trackType == com.vukos.trening.data.TrackType.WEIGHT && top.weightKg != null ->
+                    tr("Radio si ${WorkoutMath.fmtKg(top.weightKg)} kg × ${top.reps ?: 0}", "You did ${WorkoutMath.fmtKg(top.weightKg)} kg × ${top.reps ?: 0}")
+                else -> tr("Radio si ${top.reps ?: 0} ponavljanja", "You did ${top.reps ?: 0} reps")
+            }
+        }
+    }
+    var inPlan by remember { mutableStateOf(false) }
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Ds.s2) {
+        Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 34.dp)) {
+            Text(tr("Zameni ${current.name}", "Replace ${current.name}"), fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.44).sp, color = Ds.ink)
+            Text(
+                when {
+                    coachList != null -> tr("Isti mišić, bez opterećenja za ono što ti smeta.", "Same muscle, without loading what bothers you.")
+                    useCoach && picked == null -> tr("Coach bira vežbe prema onome što ti smeta.", "Coach is picking exercises around what bothers you.")
+                    else -> tr("Isti mišić i sličan pokret. Prvo one koje si već radio.", "Same muscle and a similar movement. The ones you have done come first.")
+                },
+                Modifier.padding(top = 6.dp, bottom = 6.dp), fontSize = 14.sp, lineHeight = 20.sp, color = Ds.sub,
+            )
+            if (counts != null && shown.isEmpty()) Text(
+                tr("Nema druge vežbe za ovaj mišić.", "No other exercise for this muscle."),
+                Modifier.padding(vertical = 12.dp), fontSize = 15.sp, color = Ds.sub,
+            )
+            shown.forEach { (ex, why) ->
+                val sub = why ?: last[ex.id]?.takeIf { it.isNotEmpty() }
+                    ?: listOfNotNull(com.vukos.trening.data.muscleLabels[ex.primaryMuscle], com.vukos.trening.data.equipmentLabels[ex.equipment]).joinToString(", ")
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(ex, inPlan) }.padding(vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(ex.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
+                        if (sub.isNotEmpty()) Text(sub, Modifier.padding(top = 2.dp), fontSize = 13.sp, lineHeight = 18.sp, color = Ds.sub)
+                    }
+                    Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
+                }
+                HorizontalDivider(thickness = 1.dp, color = Ds.line)
+            }
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onList(inPlan) }.padding(vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(tr("Nađi vežbu sam", "Find an exercise yourself"), Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
+                Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
+            }
+            planName?.let { plan ->
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(12.dp)).clickable { inPlan = !inPlan }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(tr("Zameni i u planu $plan", "Replace in $plan too"), Modifier.weight(1f), fontSize = 15.sp, color = Ds.ink)
+                    IosSwitch(inPlan)
+                }
+                Text(
+                    if (inPlan) tr("Uključeno: vežba se menja i u planu.", "On: the exercise changes in the plan too.")
+                    else tr("Isključeno: zamena važi samo za danas.", "Off: the swap is for today only."),
+                    fontSize = 12.sp, color = Ds.sub,
+                )
+            }
+        }
+    }
+}
+
+
+/** Pitanje pre treninga: san, energija i upala misica koji se danas rade. San se predlaze iz Health Connect ako postoji. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReadinessSheet(muscles: String, onDone: (Int, Int, Int, Int?) -> Unit, onSkip: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var sleep by remember { mutableStateOf<Int?>(null) }
+    var energy by remember { mutableStateOf<Int?>(null) }
+    var sore by remember { mutableStateOf<Int?>(null) }
+    var sleepMin by remember { mutableStateOf<Int?>(null) }
+    val hc = remember { com.vukos.trening.health.Steps.available(ctx) }
+    var sleepGranted by remember { mutableStateOf(true) }
+    var check by remember { mutableIntStateOf(0) }
+    val sleepPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.health.connect.client.PermissionController.createRequestPermissionResultContract(),
+    ) { check++ }
+    LaunchedEffect(check) {
+        if (!hc) return@LaunchedEffect
+        sleepGranted = com.vukos.trening.health.Sleep.granted(ctx)
+        if (sleepGranted) {
+            sleepMin = com.vukos.trening.health.Sleep.lastNightMinutes(ctx)
+            if (sleep == null) sleep = com.vukos.trening.data.Readiness.sleepFromMinutes(sleepMin)
+        }
+    }
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onSkip, sheetState = state, containerColor = Ds.s2) {
+        Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 34.dp)) {
+            Text(tr("Kako si danas?", "How do you feel today?"), fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.44).sp, color = Ds.ink)
+            Text(tr("Coach prilagođava današnji trening.", "Coach adjusts today's workout."), Modifier.padding(top = 6.dp), fontSize = 14.sp, color = Ds.sub)
+            ReadyRow(tr("San", "Sleep"), sleepMin?.let { tr("Sa sata: ${it / 60} h ${it % 60} min", "From your watch: ${it / 60} h ${it % 60} min") },
+                listOf(tr("Loše", "Poor"), tr("Srednje", "OK"), tr("Dobro", "Good")), sleep) { sleep = it }
+            if (hc && !sleepGranted) Text(tr("Uzmi san sa sata", "Get sleep from your watch"),
+                Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).clickable { sleepPermission.launch(com.vukos.trening.health.Sleep.permissions) }.padding(vertical = 4.dp),
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
+            ReadyRow(tr("Energija", "Energy"), null, listOf(tr("Malo", "Low"), tr("Srednje", "OK"), tr("Puno", "High")), energy) { energy = it }
+            ReadyRow(tr("Upala mišića za danas", "Soreness in today's muscles"), muscles.ifEmpty { null },
+                listOf(tr("Nema", "None"), tr("Malo", "A little"), tr("Jako", "A lot")), sore) { sore = it }
+            val ready = sleep != null && energy != null && sore != null
+            Box(
+                Modifier.padding(top = 24.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp))
+                    .background(if (ready) Accent else Ds.s3).clickable(enabled = ready) { onDone(sleep!!, energy!!, sore!!, sleepMin) },
+                contentAlignment = Alignment.Center,
+            ) { Text(tr("Kreni", "Start"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (ready) Color.White else Ds.faint) }
+            Text(tr("Preskoči", "Skip"), Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onSkip).padding(6.dp),
+                fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.sub)
+        }
+    }
+}
+
+@Composable
+private fun ReadyRow(title: String, sub: String?, options: List<String>, selected: Int?, onPick: (Int) -> Unit) {
+    Column(Modifier.padding(top = 20.dp)) {
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
+        sub?.let { Text(it, Modifier.padding(top = 2.dp), fontSize = 13.sp, color = Ds.sub) }
+        Row(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEachIndexed { i, o ->
+                Box(
+                    Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(if (selected == i) Accent else Ds.s3).clickable { onPick(i) },
+                    contentAlignment = Alignment.Center,
+                ) { Text(o, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (selected == i) Color.White else Ds.ink) }
+            }
+        }
+    }
+}
+
+/** Kartica na vrhu treninga kad je bar jedan odgovor los: predlog laksi trening danas. */
+@Composable
+private fun LighterCard(r: com.vukos.trening.data.Readiness, onApply: () -> Unit, onNormal: () -> Unit) {
+    val why = listOfNotNull(
+        tr("loš san", "poor sleep").takeIf { r.sleep == 0 },
+        tr("malo energije", "low energy").takeIf { r.energy == 0 },
+        tr("jaka upala mišića", "very sore muscles").takeIf { r.soreness == 2 },
+    ).joinToString(", ").replaceFirstChar { it.uppercase() }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ds.s1).padding(18.dp)) {
+        Text(tr("Danas lakše", "Lighter today"), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ds.ink)
+        Text(tr("$why. Predlog: jedan set manje po vežbi i 5% manja težina.", "$why. Suggestion: one set less per exercise and 5% less weight."),
+            Modifier.padding(top = 6.dp), fontSize = 14.sp, lineHeight = 20.sp, color = Ds.sub)
+        Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(Accent).clickable(onClick = onApply), contentAlignment = Alignment.Center) {
+                Text(tr("Primeni", "Apply"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            }
+            Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(Ds.s2).clickable(onClick = onNormal), contentAlignment = Alignment.Center) {
+                Text(tr("Radim normalno", "Train as usual"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
+            }
+        }
+    }
 }

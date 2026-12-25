@@ -468,22 +468,22 @@ private fun TipsPage() {
 /* ------------------------------- Gradivni elementi ------------------------------- */
 
 /* Tipografija vodica: regular font, veci prored, svetao tekst - mirno i citljivo. */
-private val HelpTitle = androidx.compose.ui.text.TextStyle(fontFamily = com.vukos.trening.ui.theme.Manrope, fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 35.sp, letterSpacing = (-0.96).sp)
-private val HelpH2 = androidx.compose.ui.text.TextStyle(fontFamily = com.vukos.trening.ui.theme.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp)
-private val HelpBody = androidx.compose.ui.text.TextStyle(fontFamily = com.vukos.trening.ui.theme.Manrope, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 25.sp)
-private val HelpSmall = androidx.compose.ui.text.TextStyle(fontFamily = com.vukos.trening.ui.theme.Manrope, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 21.sp)
+internal val HelpTitle = androidx.compose.ui.text.TextStyle(fontFamily = com.vukos.trening.ui.theme.Manrope, fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 35.sp, letterSpacing = (-0.96).sp)
+internal val HelpH2 = androidx.compose.ui.text.TextStyle(fontFamily = com.vukos.trening.ui.theme.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp)
+internal val HelpBody = androidx.compose.ui.text.TextStyle(fontFamily = com.vukos.trening.ui.theme.Manrope, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 25.sp)
+internal val HelpSmall = androidx.compose.ui.text.TextStyle(fontFamily = com.vukos.trening.ui.theme.Manrope, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 21.sp)
 
 @Composable
-private fun Body(text: String) = Text(text, style = HelpBody, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f))
+internal fun Body(text: String) = Text(text, style = HelpBody, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f))
 
 @Composable
-private fun Small(text: String) = Text(text, style = HelpSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun Small(text: String) = Text(text, style = HelpSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
-private fun Divider() = Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+internal fun Divider() = Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
 
 @Composable
-private fun NumberDot(n: Int, done: Boolean) {
+internal fun NumberDot(n: Int, done: Boolean) {
     Box(
         Modifier.size(26.dp).clip(CircleShape)
             .then(if (done) Modifier.background(Success) else Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)),
@@ -496,7 +496,7 @@ private fun NumberDot(n: Int, done: Boolean) {
 
 /** Numerisani koraci kao obican tekst ("1.", "2.") - bez sarenih krugova. */
 @Composable
-private fun Steps(vararg items: String) {
+internal fun Steps(vararg items: String) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items.forEachIndexed { i, t ->
             Row {
@@ -508,7 +508,7 @@ private fun Steps(vararg items: String) {
 }
 
 @Composable
-private fun Benefit(icon: ImageVector, title: String, text: String) {
+internal fun Benefit(icon: ImageVector, title: String, text: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp).size(22.dp))
         Spacer(Modifier.width(14.dp))
@@ -521,16 +521,16 @@ private fun Benefit(icon: ImageVector, title: String, text: String) {
 
 /** Napomene u tonu aplikacije: neutralna kartica, samo ikona nosi boju. */
 @Composable
-private fun Tip(text: String) = Callout(Icons.Outlined.Lightbulb, text, MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun Tip(text: String) = Callout(Icons.Outlined.Lightbulb, text, MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
-private fun Warn(text: String) = Callout(Icons.Outlined.Info, text, MaterialTheme.colorScheme.primary)
+internal fun Warn(text: String) = Callout(Icons.Outlined.Info, text, MaterialTheme.colorScheme.primary)
 
 @Composable
-private fun StatusOk(text: String) = Callout(Icons.Filled.CheckCircle, text, Success)
+internal fun StatusOk(text: String) = Callout(Icons.Filled.CheckCircle, text, Success)
 
 @Composable
-private fun Callout(icon: ImageVector, text: String, tint: Color) {
+internal fun Callout(icon: ImageVector, text: String, tint: Color) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(horizontal = 16.dp, vertical = 14.dp)
@@ -543,7 +543,7 @@ private fun Callout(icon: ImageVector, text: String, tint: Color) {
 
 /** Dugme vodica (zaobljen pravougaonik, kao na referenci). */
 @Composable
-private fun HelpButton(text: String, onClick: () -> Unit, primary: Boolean = false, icon: ImageVector? = null, enabled: Boolean = true) {
+internal fun HelpButton(text: String, onClick: () -> Unit, primary: Boolean = false, icon: ImageVector? = null, enabled: Boolean = true) {
     val shape = RoundedCornerShape(12.dp)
     val content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
@@ -560,7 +560,7 @@ private fun HelpButton(text: String, onClick: () -> Unit, primary: Boolean = fal
 
 /** Prompt: skracen prikaz + "Prikazi vise", i dugme za kopiranje ("Kopirano" 2 s). */
 @Composable
-private fun PromptBox(prompt: String, collapsed: Boolean = true) {
+internal fun PromptBox(prompt: String, collapsed: Boolean = true) {
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(2000); copied = false } }
@@ -577,20 +577,20 @@ private fun PromptBox(prompt: String, collapsed: Boolean = true) {
 }
 
 @Composable
-private fun openUri(url: String): () -> Unit {
+internal fun openUri(url: String): () -> Unit {
     val h = LocalUriHandler.current
     return { runCatching { h.openUri(url) } }
 }
 
 /* ------------------------------- Ilustracije (crtane u aplikaciji) ------------------------------- */
 
-private val PaperBg = Color(0xFFFFFFFF)
-private val PaperInk = Color(0xFF37352F)
-private val PaperMuted = Color(0xFF9B9A97)
-private val PaperLine = Color(0xFFEDECE9)
+internal val PaperBg = Color(0xFFFFFFFF)
+internal val PaperInk = Color(0xFF37352F)
+internal val PaperMuted = Color(0xFF9B9A97)
+internal val PaperLine = Color(0xFFEDECE9)
 
 @Composable
-private fun Illustration(content: @Composable ColumnScope.() -> Unit) {
+internal fun Illustration(content: @Composable ColumnScope.() -> Unit) {
     Box(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp)
     ) {
@@ -602,7 +602,7 @@ private fun Illustration(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun MockText(t: String, bold: Boolean = false, color: Color = PaperInk, size: Int = 13) =
+internal fun MockText(t: String, bold: Boolean = false, color: Color = PaperInk, size: Int = 13) =
     Text(t, color = color, fontSize = size.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium)
 
 @Composable
@@ -639,7 +639,7 @@ private fun IntegrationMock() = Illustration {
 }
 
 @Composable
-private fun MockField(label: String, value: String) {
+internal fun MockField(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
         MockText(label, color = PaperMuted, size = 12)
         Spacer(Modifier.width(12.dp))

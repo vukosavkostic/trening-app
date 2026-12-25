@@ -70,6 +70,9 @@ object Backup {
     private const val DB_ENTRY = "trening.db"
     private const val PHOTOS = "body_photos"
     private const val EX_IMAGES = "exercise_images"
+    /** Razgovori sa coachom i "Coach pamti" (povrede, odgovori, vezbe koje smetaju). */
+    private const val COACH_CHATS = "coach/chats.json"
+    private const val COACH_MEMORY = "coach/memory.json"
 
     suspend fun export(context: Context, target: Uri, password: CharArray) = withContext(Dispatchers.IO) {
         val app = TreningApp.instance
@@ -83,6 +86,8 @@ object Backup {
                     runCatching { SecurePhotoStore.decrypt(f.readBytes()) }.onSuccess { put("$PHOTOS/${f.name}", it) }
                 }
                 File(context.filesDir, EX_IMAGES).listFiles()?.forEach { f -> put("$EX_IMAGES/${f.name}", f.readBytes()) }
+                CoachStore.chatFile().takeIf { it.exists() }?.let { put(COACH_CHATS, it.readBytes()) }
+                put(COACH_MEMORY, CoachStore.memoryJson().toString().toByteArray())
             }
             bos.toByteArray()
         }
@@ -101,7 +106,7 @@ object Backup {
                 val e = zip.nextEntry ?: break
                 val name = e.name
                 // Samo ocekivane putanje, bez "../" i podfoldera.
-                val ok = name == DB_ENTRY || listOf(PHOTOS, EX_IMAGES).any { d ->
+                val ok = name == DB_ENTRY || name == COACH_CHATS || name == COACH_MEMORY || listOf(PHOTOS, EX_IMAGES).any { d ->
                     name.startsWith("$d/") && name.substringAfter("/").let { it.isNotEmpty() && '/' !in it && ".." !in it }
                 }
                 if (ok) entries[name] = zip.readBytes()
@@ -122,6 +127,8 @@ object Backup {
             name.startsWith("$EX_IMAGES/") -> File(exDir, name.substringAfter("/")).writeBytes(bytes)
         }
         fixPaths(dbFile, photoDir, exDir)
+        entries[COACH_CHATS]?.let { b -> runCatching { org.json.JSONArray(String(b)) }.onSuccess { CoachStore.chatFile().writeBytes(b) } }
+        entries[COACH_MEMORY]?.let { b -> runCatching { CoachStore.importMemory(org.json.JSONObject(String(b)), force = true) } }
     }
 
     /** Putanje u bazi pokazuju na stari telefon - preusmeri ih na fajlove ovde. */

@@ -43,7 +43,7 @@ object Props {
 }
 
 data class SyncReport(val created: Int, val updated: Int, val archived: Int)
-data class RestoreReport(val routines: Int, val workouts: Int, val sets: Int, val body: Int, val food: Int, val exercises: Int)
+data class RestoreReport(val routines: Int, val workouts: Int, val sets: Int, val body: Int, val food: Int, val exercises: Int, val chats: Int = 0)
 
 /**
  * Sinhronizacija: aplikacija -> Notion (slanje svih izmena) i Notion -> aplikacija (vracanje podataka
@@ -208,6 +208,8 @@ object NotionSync {
                 .put("AppId", Props.text(f.id))
             sync.foodSynced(f.id, upsertPage(x, "Food", f.notionPageId, props), f.updatedAt)
         }
+        // Razgovori sa coachom i "Coach pamti" (baza Coach se pravi sama).
+        x.updated += NotionCoach.push(x.c, settings)
         return SyncReport(x.created, x.updated, x.archived)
     }
 
@@ -340,6 +342,7 @@ object NotionSync {
             sync.insertBody(newBody)
             sync.insertFood(newFood)
         }
-        return RestoreReport(newRoutines.size, newWorkouts.size, newSets.size, newBody.size, newFood.size, newExercises.size)
+        val chats = runCatching { NotionCoach.restore(x.c, settings) }.getOrDefault(0)
+        return RestoreReport(newRoutines.size, newWorkouts.size, newSets.size, newBody.size, newFood.size, newExercises.size, chats)
     }
 }

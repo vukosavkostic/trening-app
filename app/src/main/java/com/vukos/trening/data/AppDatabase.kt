@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Exercise::class, Routine::class, RoutineExercise::class, Workout::class, WorkoutSet::class,
         BodyEntry::class, BodyPhoto::class, FoodEntry::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -25,9 +25,18 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         fun create(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, NAME).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
+            Room.databaseBuilder(context, AppDatabase::class.java, NAME).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build()
 
         const val NAME = "trening.db"
+
+        /** v6: ponavljanja u rezervi posle seta (RIR). Postojeci setovi ostaju bez vrednosti. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val cols = mutableSetOf<String>()
+                db.query("PRAGMA table_info(workout_set)").use { c -> while (c.moveToNext()) cols += c.getString(c.getColumnIndexOrThrow("name")) }
+                if ("rir" !in cols) db.execSQL("ALTER TABLE workout_set ADD COLUMN rir INTEGER")
+            }
+        }
 
         /**
          * v5: vreme stikliranja seta. Verzija 0.24 sa druge grane je u v4 vec dodala doneAt,

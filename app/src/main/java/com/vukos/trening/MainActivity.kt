@@ -134,6 +134,7 @@ private fun AppRoot(openRequest: String?, onOpenHandled: () -> Unit) {
     }
     LaunchedEffect(openRequest) {
         if (openRequest == Reminders.OPEN_CHECKIN) { openCheckIn(); onOpenHandled() }
+        if (openRequest == com.vukos.trening.reminders.CoachNotify.OPEN_COACH) { nav.navigate("coach"); onOpenHandled() }
     }
 
     Scaffold(topBar = {
@@ -247,6 +248,7 @@ private fun AppRoot(openRequest: String?, onOpenHandled: () -> Unit) {
                     onBackup = { nav.navigate("settings_backup") },
                     onGoals = { nav.navigate("settings_goals") },
                     onCoach = { nav.navigate("settings_coach") },
+                    onClaude = { nav.navigate("settings_claude") },
                     onReminders = { nav.navigate("supp_reminders") },
                     onHelp = { nav.navigate("notion_help") },
                 )
@@ -256,6 +258,15 @@ private fun AppRoot(openRequest: String?, onOpenHandled: () -> Unit) {
             }
             composable("settings_coach") {
                 com.vukos.trening.ui.coach.OnlineCoachSettingsScreen(onBack = { nav.popBackStack() }, onGoal = { nav.navigate("settings_goal") })
+            }
+            composable("settings_claude") {
+                com.vukos.trening.ui.coach.ClaudeSettingsScreen(onBack = { nav.popBackStack() }, onHelp = { nav.navigate("claude_help") })
+            }
+            composable("claude_help") {
+                com.vukos.trening.ui.help.ClaudeHelpScreen(onClose = { nav.popBackStack() }, onOpenClaude = {
+                    nav.popBackStack()
+                    if (nav.currentDestination?.route != "settings_claude") nav.navigate("settings_claude")
+                }, onOpenCoach = { nav.navigate("settings_coach") })
             }
             composable("settings_goal") { com.vukos.trening.ui.coach.TrainingGoalScreen(onBack = { nav.popBackStack() }) }
             composable("settings_backup") { com.vukos.trening.ui.settings.BackupScreen(onBack = { nav.popBackStack() }) }

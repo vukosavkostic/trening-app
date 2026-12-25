@@ -121,7 +121,7 @@ object ExerciseSearch {
         "Lying Dumbbell Tricep Extension", "Dumbbell Flyes", "Face Pull", "Barbell Shrug", "Dumbbell Shrug",
         "Plank", "Crunches", "Hanging Leg Raise", "Cable Crunch", "Pushups",
     )
-    private val POPULAR_RANK = POPULAR.withIndex().associate { it.value to it.index }
+    val POPULAR_RANK = POPULAR.withIndex().associate { it.value to it.index }
 
     private val ALIASES = mapOf("db" to "dumbbell", "bb" to "barbell", "kb" to "kettlebell")
 

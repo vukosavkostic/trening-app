@@ -92,6 +92,21 @@ class Settings(context: Context) {
         prefs.edit().putString("ai_month", month).putInt("ai_calls", calls + 1).putLong("ai_micro_usd", cost + microUsd).apply()
     }
 
+    /**
+     * Sta coach pamti o korisniku (ne brise se kad se online coach iskljuci):
+     * povrede i ograničenja (tekst korisnika), odgovori na pitanja coacha (JSON niz {q, a, date})
+     * i vezbe koje smetaju (JSON niz id-jeva).
+     */
+    var coachInjuries: String
+        get() = prefs.getString("coach_injuries", "") ?: ""
+        set(v) { prefs.edit().putString("coach_injuries", v.take(500)).apply() }
+    var coachAnswers: String
+        get() = prefs.getString("coach_answers", "[]") ?: "[]"
+        set(v) { prefs.edit().putString("coach_answers", v).apply() }
+    var coachAvoid: String
+        get() = prefs.getString("coach_avoid", "[]") ?: "[]"
+        set(v) { prefs.edit().putString("coach_avoid", v).apply() }
+
     var lastBackupAt: Long
         get() = prefs.getLong("backup_at", 0L)
         set(v) { prefs.edit().putLong("backup_at", v).apply() }

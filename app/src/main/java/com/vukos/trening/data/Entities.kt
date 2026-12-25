@@ -120,6 +120,8 @@ data class WorkoutSet(
     val restSec: Int? = null,
     /** Kada je set stikliran (ms); null = nije stikliran ili je unet pre verzije 0.25. */
     val doneAt: Long? = null,
+    /** Koliko je ponavljanja ostalo u rezervi posle seta (0, 1, 2, 3 = 3 ili vise); null = nije uneto. */
+    val rir: Int? = null,
     val notionPageId: String? = null,
     val updatedAt: Long = System.currentTimeMillis(),
     val dirty: Boolean = true,

@@ -28,8 +28,15 @@ object WorkoutMath {
         val top = target?.repsMax ?: target?.repsMin ?: return null
         val working = previous.filter { it.setType != SetType.WARMUP && !it.deleted }
         if (working.isEmpty()) return null
-        if (working.any { (it.reps ?: 0) < top || (it.weightKg ?: 0.0) <= 0.0 }) return null
+        if (working.any { (it.weightKg ?: 0.0) <= 0.0 }) return null
+        if (working.any { (it.reps ?: 0) < top } && !easy(working, target)) return null
         return working.maxOf { it.weightKg!! } + PROGRESSION_STEP_KG
+    }
+
+    /** Svi setovi su imali bar 3 ponavljanja u rezervi i bar donju granicu ponavljanja: tezina je laka. */
+    fun easy(working: List<WorkoutSet>, target: RoutineExercise?): Boolean {
+        val min = target?.repsMin ?: target?.repsMax ?: 1
+        return working.isNotEmpty() && working.all { (it.rir ?: -1) >= 3 && (it.reps ?: 0) >= min }
     }
 
     /**
@@ -143,7 +150,7 @@ object WorkoutRepo {
         val items = db.routines().getExercises(routineId)
         val w = Workout(routineId = routine.id, name = routine.name)
         val sets = items.flatMapIndexed { pos, re ->
-            (1..re.targetSets.coerceAtLeast(1)).map { i ->
+            (1..DeloadStore.sets(re.targetSets.coerceAtLeast(1))).map { i ->
                 WorkoutSet(workoutId = w.id, exerciseId = re.exerciseId, exercisePosition = pos, setIndex = i)
             }
         }
@@ -243,6 +250,17 @@ object WorkoutRepo {
         db.withTransaction {
             db.routines().clearExercises(routineId)
             db.routines().upsertExercises(update.items)
+            db.routines().upsert(r.copy(updatedAt = System.currentTimeMillis(), dirty = true))
+        }
+    }
+
+    /** Zamena vezbe i u planu: ista stavka (setovi, ponavljanja), nova vezba, bez stare tezine. */
+    suspend fun replaceInPlan(routineId: String, oldExerciseId: String, newExerciseId: String) {
+        val r = db.routines().get(routineId) ?: return
+        val items = db.routines().getExercises(routineId)
+        val item = items.firstOrNull { it.exerciseId == oldExerciseId } ?: return
+        db.withTransaction {
+            db.routines().upsertExercises(listOf(item.copy(exerciseId = newExerciseId, targetKg = null)))
             db.routines().upsert(r.copy(updatedAt = System.currentTimeMillis(), dirty = true))
         }
     }

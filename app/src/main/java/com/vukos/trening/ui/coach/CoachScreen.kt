@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -65,14 +66,37 @@ fun rememberWeeklyTips(): List<CoachTip> {
     val body by remember { db.body().observeAll() }.collectAsStateWithLifecycle(emptyList())
     val food by remember { db.food().observeRecent() }.collectAsStateWithLifecycle(emptyList())
     val lang = com.vukos.trening.i18n.Lang.code
-    return remember(workouts, sets, exercises, body, food, lang) {
-        Coach.weekly(LocalDate.now(), workouts, sets, exercises.associateBy { it.id }, body, food)
+    val deload = com.vukos.trening.data.DeloadStore.version
+    return remember(workouts, sets, exercises, body, food, lang, deload) {
+        val tips = Coach.weekly(LocalDate.now(), workouts, sets, exercises.associateBy { it.id }, body, food)
+        // Predlog lakše nedelje samo dok nije prihvacen ili skoro odbijen; prihvacena nedelja ima svoj savet na vrhu.
+        listOfNotNull(com.vukos.trening.data.DeloadStore.tip()) +
+            tips.filter { it.id != "deload" || com.vukos.trening.data.DeloadStore.canSuggest() }
     }
+}
+
+/**
+ * Poseban predlog koji tog dana zauzima ceo Coach ekran: lakša nedelja (Hoću / Neću) ili bolji plan za danas.
+ * Sutra, ako nema novog predloga, ekran se vraca na Najvažnije i redove saveta.
+ */
+@Composable
+fun rememberSpecialTip(tips: List<CoachTip>): CoachTip? {
+    val db = TreningApp.instance.db
+    val workouts by remember { db.workouts().observeFinished() }.collectAsStateWithLifecycle(emptyList())
+    val sets by remember { db.workouts().observeAllDoneSets() }.collectAsStateWithLifecycle(emptyList())
+    val exercises by remember { db.exercises().observeAll() }.collectAsStateWithLifecycle(emptyList())
+    val routines by remember { db.routines().observeAll() }.collectAsStateWithLifecycle(emptyList())
+    val items by remember { db.routines().observeAllExercises() }.collectAsStateWithLifecycle(emptyList())
+    val lang = com.vukos.trening.i18n.Lang.code
+    val today = remember(workouts, sets, exercises, routines, items, lang) {
+        Coach.today(LocalDate.now(), routines, items, workouts, sets, exercises.associateBy { it.id })
+    }
+    return tips.firstOrNull { it.id == "deload" } ?: today
 }
 
 /** Red na dnu plocice "Ova nedelja": koliko saveta ima, dodir otvara Coach ekran. */
 @Composable
-fun CoachLine(count: Int, onClick: () -> Unit) {
+fun CoachLine(count: Int, onClick: () -> Unit, special: CoachTip? = null) {
     androidx.compose.material3.HorizontalDivider(Modifier.padding(top = 14.dp), thickness = 1.dp, color = Ds.line)
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(top = 12.dp, bottom = 2.dp),
@@ -80,7 +104,12 @@ fun CoachLine(count: Int, onClick: () -> Unit) {
     ) {
         Icon(Icons.Outlined.Lightbulb, null, Modifier.size(16.dp), tint = Ds.aText)
         Text(
-            if (count == 0) tr("Coach nema novih saveta", "No new tips from Coach") else tr("Coach ima ${Coach.countText(count)}", "Coach has ${Coach.countText(count)}"),
+            when {
+                special?.id == "deload" -> tr("Coach predlaže lakšu nedelju", "Coach suggests a lighter week")
+                special?.id == "today" -> tr("Coach predlaže današnji trening", "Coach suggests today's workout")
+                count == 0 -> tr("Coach nema novih saveta", "No new tips from Coach")
+                else -> tr("Coach ima ${Coach.countText(count)}", "Coach has ${Coach.countText(count)}")
+            },
             Modifier.weight(1f), fontSize = 14.sp, color = Ds.ink,
         )
         Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
@@ -121,9 +150,13 @@ fun CoachScreen(onBack: () -> Unit) {
         }
         Text("Coach", Modifier.padding(top = 8.dp, bottom = 4.dp), fontSize = 34.sp, fontWeight = FontWeight.Bold,
             letterSpacing = (-0.68).sp, color = Ds.ink)
-        // Online saveti (kad su ukljuceni i stigli) zamenjuju lokalne, da isti savet ne bude dva puta.
-        val aiShown = OnlineCoachSection(tips.size, refresh, onInfo = { info = it }, onAsk = { ask = true })
-        if (!aiShown) LocalTips(tips) { info = it }
+        val special = rememberSpecialTip(tips)
+        if (special != null) SpecialTip(special, onInfo = { info = it })
+        else {
+            // Online saveti (kad su ukljuceni i stigli) zamenjuju lokalne, da isti savet ne bude dva puta.
+            val aiShown = OnlineCoachSection(tips.size, refresh, onInfo = { info = it }, onAsk = { ask = true })
+            if (!aiShown) LocalTips(tips) { info = it }
+        }
     }
     info?.let { TipInfoSheet(it) { info = null } }
     if (ask) AskCoachSheet { ask = false }
@@ -165,6 +198,36 @@ private fun LocalTips(tips: List<CoachTip>, onInfo: (CoachTip) -> Unit) {
     }
 }
 
+/** Poseban predlog: ista velika kartica kao Najvažnije; za lakšu nedelju i dugmad Hoću i Neću. */
+@Composable
+private fun SpecialTip(tip: CoachTip, onInfo: (CoachTip) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Ds.s1)
+            .border(1.dp, com.vukos.trening.ui.theme.Accent.copy(alpha = 0.3f), RoundedCornerShape(26.dp))
+            .padding(start = 20.dp, end = 8.dp, top = 18.dp, bottom = 20.dp),
+    ) {
+        com.vukos.trening.ui.common.Kicker(tr("Najvažnije", "Most important"), Ds.aText)
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tip.title, Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.48).sp,
+                lineHeight = 28.sp, color = Ds.ink)
+            InfoButton { onInfo(tip) }
+        }
+        Text(tip.text, Modifier.padding(top = 6.dp, end = 12.dp), fontSize = 15.sp, lineHeight = 22.sp, color = Ds.sub)
+        if (tip.id == "deload") Row(Modifier.padding(top = 16.dp, end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(com.vukos.trening.ui.theme.Accent)
+                    .clickable { com.vukos.trening.data.DeloadStore.accept() },
+                contentAlignment = Alignment.Center,
+            ) { Text(tr("Hoću", "Yes"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.ui.graphics.Color.White) }
+            Box(
+                Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(Ds.s2)
+                    .clickable { com.vukos.trening.data.DeloadStore.decline() },
+                contentAlignment = Alignment.Center,
+            ) { Text(tr("Neću", "No"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink) }
+        }
+    }
+}
+
 /** Diskretna ikonica koja otvara razlog i izvor saveta. */
 @Composable
 fun InfoButton(onClick: () -> Unit) {
@@ -182,6 +245,10 @@ fun TipInfoSheet(tip: CoachTip, onDismiss: () -> Unit) {
             Text(tip.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.44).sp, color = Ds.ink,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(tip.why, Modifier.padding(top = 12.dp), fontSize = 15.sp, lineHeight = 22.sp, color = Ds.ink)
+            if (tip.data.isNotBlank()) {
+                Text(tr("Tvoji podaci", "Your data"), Modifier.padding(top = 20.dp), fontSize = 13.sp, color = Ds.sub)
+                Text(tip.data, Modifier.padding(top = 4.dp), fontSize = 15.sp, lineHeight = 22.sp, color = Ds.ink)
+            }
             val sources = tip.source.split("; ").filter { it.isNotBlank() }
             if (sources.isNotEmpty()) Text(if (sources.size > 1) tr("Izvori", "Sources") else tr("Izvor", "Source"),
                 Modifier.padding(top = 20.dp), fontSize = 13.sp, color = Ds.sub)
