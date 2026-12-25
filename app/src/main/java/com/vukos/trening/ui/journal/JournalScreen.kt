@@ -207,6 +207,7 @@ fun JournalScreen(onOpenWorkout: (String) -> Unit, onOpenBodyDay: (LocalDate) ->
             items(dayWorkouts, key = { it.id }) { w ->
                 JournalWorkoutCard(w, setsByWorkout[w.id].orEmpty(), names) { onOpenWorkout(w.id) }
             }
+            if (!selected.isAfter(LocalDate.now())) item(key = "note") { NoteSection(selected) }
             dayWeight?.let { e ->
                 item { InfoRow(tr("Kilaža", "Weight"), e.weightKg!!.kg()) { onOpenBodyDay(selected) } }
             }

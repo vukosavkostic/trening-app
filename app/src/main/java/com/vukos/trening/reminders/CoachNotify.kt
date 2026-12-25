@@ -59,7 +59,10 @@ object CoachNotify {
         val off = daysOff(today, lastDay)
         val nearPr = Coach.nearRecord(today, routines, items, workouts, sets, exercises,
             planId = todayTip?.let { t -> routines.firstOrNull { !it.deleted && t.title.contains(it.name) }?.id })
+        val noteTip = com.vukos.trening.data.Notes.special(com.vukos.trening.data.NoteStore.all(), today)
         val msg: Pair<String, String>? = when {
+            noteTip != null -> tr("Coach ima update za tebe", "Coach has an update for you") to
+                (if (noteTip.id.startsWith("note_ask")) noteTip.title + " " + tr("Javi, pa ti kažem šta danas da radiš.", "Let me know, and I will tell you what to do today.") else noteTip.title)
             deload != null && prefs.getLong("deload", Long.MIN_VALUE) < today.minusDays(6).toEpochDay() ->
                 tr("Coach predlaže lakšu nedelju", "Coach suggests a lighter week") to deload.text.also { prefs.edit().putLong("deload", today.toEpochDay()).apply() }
             todayTip != null -> todayTip.title to todayTip.text
