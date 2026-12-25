@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.layout.imePadding
@@ -615,7 +616,11 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
                         Modifier.padding(top = 10.dp), fontSize = 12.sp, lineHeight = 17.sp, color = Ds.sub)
                 }
             }
-            if (qa.isEmpty() && suggestions.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Predlozi blede dok se prevlace raniji razgovori i nestaju kad su razgovori otvoreni do kraja.
+            val opened = canShowHistory && historyHeight > 0f && reveal >= historyHeight
+            if (qa.isEmpty() && suggestions.isNotEmpty() && !opened) FlowRow(
+                Modifier.graphicsLayer { alpha = if (canShowHistory && historyHeight > 0f) 1f - 0.6f * (reveal / historyHeight).coerceIn(0f, 1f) else 1f },
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 suggestions.forEach { s ->
                     Text(s, Modifier.clip(RoundedCornerShape(16.dp)).background(Ds.s1).clickable { send(s) }.padding(horizontal = 12.dp, vertical = 8.dp),
                         fontSize = 14.sp, color = Ds.ink)
