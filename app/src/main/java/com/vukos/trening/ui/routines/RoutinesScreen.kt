@@ -32,7 +32,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -371,12 +370,11 @@ private fun PlanList(
                     .clickable { onEdit(r) },
             ) {
                 Row(
-                    Modifier.fillMaxSize().padding(start = 12.dp, end = 16.dp),
+                    Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.DragIndicator, null, Modifier.size(16.dp), tint = Ds.faint)
-                    // Broj je mesto u rotaciji (1 je prvi trening).
-                    Box(Modifier.padding(start = 10.dp).size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Ds.s3),
+                    // Broj je mesto u rotaciji (1 je prvi trening). Redosled se menja dugim pritiskom na red i prevlacenjem.
+                    Box(Modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Ds.s3),
                         contentAlignment = Alignment.Center) { Text("${i + 1}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ds.ink) }
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(r.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
