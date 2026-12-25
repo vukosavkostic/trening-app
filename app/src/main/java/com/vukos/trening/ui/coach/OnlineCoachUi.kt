@@ -271,7 +271,7 @@ private fun CoachMemory() {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Ds.s1).padding(18.dp)) {
         Text(tr("Coach bira vežbe koje ih ne opterećuju", "Coach picks exercises that do not load them"), fontSize = 13.sp, color = Ds.sub)
         BasicTextField(
-            injuries, { injuries = it.take(500); settings.coachInjuries = injuries },
+            injuries, { injuries = it.take(500); CoachStore.setInjuries(injuries) },
             textStyle = TextStyle(fontSize = 16.sp, color = Ds.ink), cursorBrush = SolidColor(Accent),
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(Ds.s2).padding(14.dp),
             decorationBox = { inner -> Box { if (injuries.isEmpty()) Text(tr("Na primer: levo rame ispada", "For example: left shoulder dislocates"), color = Ds.faint, fontSize = 16.sp); inner() } },

@@ -185,6 +185,7 @@ object CoachStore {
     private fun saveAnswers(list: List<UserAnswer>) {
         TreningApp.instance.settings.coachAnswers =
             JSONArray(list.takeLast(20).map { JSONObject().put("q", it.question).put("a", it.answer).put("date", it.date) }).toString()
+        memoryChanged()
         bump()
     }
 
@@ -202,6 +203,7 @@ object CoachStore {
     fun avoid(exerciseId: String, on: Boolean = true) {
         val set = if (on) avoided() + exerciseId else avoided() - exerciseId
         TreningApp.instance.settings.coachAvoid = JSONArray(set.toList()).toString()
+        memoryChanged()
         bump()
     }
 
@@ -212,19 +214,11 @@ object CoachStore {
     data class Conversation(val id: String, val title: String, val updated: Long, val entries: List<ChatEntry>)
 
     fun conversations(): List<Conversation> = runCatching {
-        JSONArray(chatFile().takeIf { it.exists() }?.readText() ?: "[]").let { a ->
-            (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
-                Conversation(o.getString("id"), o.optString("title"), o.optLong("updated"),
-                    o.getJSONArray("entries").let { e -> (0 until e.length()).map { e.getJSONObject(it).let { x -> ChatEntry(x.getString("q"), x.getString("a")) } } })
-            }
-        }
+        JSONArray(chatFile().takeIf { it.exists() }?.readText() ?: "[]").let { a -> (0 until a.length()).map { conversationOf(a.getJSONObject(it)) } }
     }.getOrDefault(emptyList()).sortedByDescending { it.updated }
 
-    private fun saveConversations(list: List<Conversation>) {
-        val text = JSONArray(list.sortedByDescending { it.updated }.map { c ->
-            JSONObject().put("id", c.id).put("title", c.title).put("updated", c.updated)
-                .put("entries", JSONArray(c.entries.map { JSONObject().put("q", it.question).put("a", it.answerJson) }))
-        }).toString()
+    private fun writeConversations(list: List<Conversation>) {
+        val text = JSONArray(list.sortedByDescending { it.updated }.map(::conversationJson)).toString()
         // Prvo u privremenu datoteku pa zamena, da se razgovori ne izgube ako se upis prekine.
         val f = chatFile()
         val tmp = java.io.File(f.parentFile, f.name + ".tmp")
@@ -243,13 +237,71 @@ object CoachStore {
             System.currentTimeMillis(),
             (old?.entries ?: emptyList()) + ChatEntry(question, answerJson),
         )
-        saveConversations(all.filter { it.id != c.id } + c)
+        writeConversations(all.filter { it.id != c.id } + c)
+        markDirty(c.id)
         return c.id
     }
 
-    fun deleteConversation(id: String) = saveConversations(conversations().filter { it.id != id })
 
-    private fun chatFile() = java.io.File(TreningApp.instance.filesDir, "coach_chats_$lang.json")
+    fun chatFile() = java.io.File(TreningApp.instance.filesDir, CHAT_FILE)
+    const val CHAT_FILE = "coach_chats.json"
+
+    /* ---------- Sinhronizacija (Notion) i rezervna kopija ---------- */
+
+    /** Razgovori i "Coach pamti" koji jos nisu poslati u Notion. */
+    fun dirtyChats(): Set<String> = runCatching { JSONArray(prefs.getString("chat_dirty", "[]")).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } }.getOrDefault(emptySet())
+    private fun setDirty(ids: Set<String>) { prefs.edit().putString("chat_dirty", JSONArray(ids.toList()).toString()).apply() }
+    private fun markDirty(id: String) { setDirty(dirtyChats() + id); scheduleSync() }
+    fun chatSynced(id: String, pageId: String?) {
+        setDirty(dirtyChats() - id)
+        prefs.edit().apply { if (pageId == null) remove("chat_page_$id") else putString("chat_page_$id", pageId) }.apply()
+    }
+    fun chatPage(id: String): String? = prefs.getString("chat_page_$id", null)
+    const val MEMORY_ID = "coach_memory"
+
+    private fun scheduleSync() {
+        if (TreningApp.instance.settings.notionConfigured) com.vukos.trening.notion.SyncWorker.request(TreningApp.instance)
+    }
+
+    fun conversationJson(c: Conversation): JSONObject = JSONObject().put("id", c.id).put("title", c.title).put("updated", c.updated)
+        .put("entries", JSONArray(c.entries.map { JSONObject().put("q", it.question).put("a", it.answerJson) }))
+
+    fun conversationOf(o: JSONObject) = Conversation(o.getString("id"), o.optString("title"), o.optLong("updated"),
+        o.getJSONArray("entries").let { e -> (0 until e.length()).map { e.getJSONObject(it).let { x -> ChatEntry(x.getString("q"), x.getString("a")) } } })
+
+    /** Dodaje razgovore kojih nema; postojeci se zamenjuju samo ako je dosli noviji (vise poruka ili kasnije menjan). */
+    fun importConversations(list: List<Conversation>): Int {
+        val local = conversations().associateBy { it.id }.toMutableMap()
+        var n = 0
+        list.forEach { c ->
+            val old = local[c.id]
+            if (old == null || c.entries.size > old.entries.size || (c.entries.size == old.entries.size && c.updated > old.updated)) { local[c.id] = c; n++ }
+        }
+        if (n > 0) writeConversations(local.values.toList())
+        return n
+    }
+
+    /** Povrede, odgovori i vezbe koje smetaju, kao jedan JSON. */
+    fun memoryJson(): JSONObject {
+        val st = TreningApp.instance.settings
+        return JSONObject().put("injuries", st.coachInjuries).put("answers", JSONArray(st.coachAnswers)).put("avoid", JSONArray(st.coachAvoid))
+            .put("updated", prefs.getLong("memory_updated", 0L))
+    }
+
+    /** Uvoz: [force] (rezervna kopija) zamenjuje; iz Notiona samo ako je dosli noviji. */
+    fun importMemory(o: JSONObject, force: Boolean) {
+        if (!force && o.optLong("updated") <= prefs.getLong("memory_updated", 0L)) return
+        val st = TreningApp.instance.settings
+        st.coachInjuries = o.optString("injuries")
+        st.coachAnswers = (o.optJSONArray("answers") ?: JSONArray()).toString()
+        st.coachAvoid = (o.optJSONArray("avoid") ?: JSONArray()).toString()
+        prefs.edit().putLong("memory_updated", o.optLong("updated")).apply()
+        bump()
+    }
+
+    private fun memoryChanged() { prefs.edit().putLong("memory_updated", System.currentTimeMillis()).apply(); markDirty(MEMORY_ID) }
+
+    fun setInjuries(text: String) { TreningApp.instance.settings.coachInjuries = text; memoryChanged() }
     /** Koliko poslednjih razmena coach dobija uz pitanje. */
     const val CHAT_CONTEXT = 3
 

@@ -189,7 +189,7 @@ private fun SyncSection() {
     if (confirmRestore) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmRestore = false },
         title = { Text(tr("Vrati iz Notiona?", "Restore from Notion?")) },
-        text = { Text(tr("Dodaju se planovi, treninzi, merenja i obroci iz Notiona kojih nema na telefonu. Postojeći podaci se ne menjaju.", "Plans, workouts, check-ins and meals from Notion that are missing on this phone are added. Existing data is not changed.")) },
+        text = { Text(tr("Dodaju se planovi, treninzi, merenja, obroci i razgovori sa coachom iz Notiona kojih nema na telefonu. Postojeći podaci se ne menjaju.", "Plans, workouts, check-ins, meals and coach chats from Notion that are missing on this phone are added. Existing data is not changed.")) },
         confirmButton = {
             androidx.compose.material3.TextButton(onClick = {
                 confirmRestore = false; restoring = true; restoreMsg = null
@@ -197,7 +197,7 @@ private fun SyncSection() {
                     runCatching { com.vukos.trening.notion.NotionSync.restore(settings) }
                         .onSuccess { r ->
                             restoreMsg = tr("Vraćeno: ${r.routines} planova, ${r.workouts} treninga (${r.sets} setova), ", "Restored: ${r.routines} plans, ${r.workouts} workouts (${r.sets} sets), ") +
-                                tr("${r.body} merenja, ${r.food} obroka, ${r.exercises} vežbi.", "${r.body} check-ins, ${r.food} meals, ${r.exercises} exercises.")
+                                tr("${r.body} merenja, ${r.food} obroka, ${r.exercises} vežbi, ${r.chats} razgovora sa coachom.", "${r.body} check-ins, ${r.food} meals, ${r.exercises} exercises, ${r.chats} coach chats.")
                         }
                         .onFailure { restoreMsg = tr("Neuspešno: ${it.message}", "Failed: ${it.message}") }
                     restoring = false
