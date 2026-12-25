@@ -460,7 +460,9 @@ fun AiTipCard(tip: AiTip, big: Boolean, onInfo: (CoachTip) -> Unit) {
 
 /** Predlog novog plana: vezbe sa setovima, pa Odbij / Dodaj plan (posle dodavanja: Ukloni). */
 @Composable
-fun NewPlanCard(plan: com.vukos.trening.data.NewPlan, modifier: Modifier = Modifier) {
+fun NewPlanCard(plan: com.vukos.trening.data.NewPlan, modifier: Modifier = Modifier,
+    /** "Smeta mi" u razgovoru: coach odmah pravi nov plan bez te vezbe (ime vezbe). */
+    onBothers: ((String) -> Unit)? = null) {
     val scope = rememberCoroutineScope()
     val db = TreningApp.instance.db
     var names by remember(plan) { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -475,14 +477,20 @@ fun NewPlanCard(plan: com.vukos.trening.data.NewPlan, modifier: Modifier = Modif
         plan.items.forEach { item ->
             val reps = if (item.repsMax == item.repsMin) "${item.repsMin}" else tr("${item.repsMin} do ${item.repsMax}", "${item.repsMin} to ${item.repsMax}")
             val off = item.exerciseId in avoided
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(names[item.exerciseId] ?: "", Modifier.weight(1f), fontSize = 14.sp, color = if (off) Ds.faint else Ds.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            // Ime vezbe ceo red (do 2 reda), ispod setovi i "Smeta mi".
+            Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                Text(names[item.exerciseId] ?: "", fontSize = 14.sp, color = if (off) Ds.faint else Ds.ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     textDecoration = if (off) TextDecoration.LineThrough else null)
-                Text("${item.sets} × $reps", fontSize = 14.sp, color = Ds.sub)
-                // "Smeta mi": coach pamti i vise ne predlaze tu vezbu.
-                if (added == null) Text(if (off) tr("Vrati", "Undo") else tr("Smeta mi", "Bothers me"),
-                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { CoachStore.avoid(item.exerciseId, !off) }.padding(horizontal = 4.dp, vertical = 2.dp),
-                    fontSize = 13.sp, color = Ds.aText)
+                Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${item.sets} × $reps", Modifier.weight(1f), fontSize = 13.sp, color = Ds.sub)
+                    // "Smeta mi": coach pamti i vise ne predlaze tu vezbu.
+                    if (added == null) Text(if (off) tr("Vrati", "Undo") else tr("Smeta mi", "Bothers me"),
+                        Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                            CoachStore.avoid(item.exerciseId, !off)
+                            if (!off && onBothers != null) { CoachStore.declinePlan(plan); onBothers(names[item.exerciseId] ?: "") }
+                        }.padding(horizontal = 4.dp, vertical = 2.dp),
+                        fontSize = 13.sp, color = Ds.aText)
+                }
             }
         }
         if (added != null) Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -758,7 +766,11 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
                     // Kao u dizajnu (F4): odgovor, izmena ili nov plan, pa izvori na dnu kartice.
                     Text(a.answer, fontSize = 15.sp, lineHeight = 22.sp, color = Ds.ink)
                     a.change?.let { PlanChangeCard(it, Modifier.padding(top = 10.dp)) }
-                    a.newPlans.forEach { NewPlanCard(it, Modifier.padding(top = 10.dp)) }
+                    a.newPlans.forEach { p -> NewPlanCard(p, Modifier.padding(top = 10.dp), onBothers = if (busy) null else { name ->
+                        send(tr("$name mi smeta. Napravi mi nov plan bez te vežbe.", "$name bothers me. Make me a new plan without it."),
+                            tr("$name mi smeta. Napravi mi nov plan umesto plana ${p.name}, bez te vežbe, sa istim ciljem.",
+                                "$name bothers me. Make me a new plan instead of ${p.name}, without that exercise, with the same goal."))
+                    }) }
                     if (a.schedule.isNotEmpty()) ScheduleCard(a.schedule, Modifier.padding(top = 10.dp))
                     a.reorder?.let { ReorderCard(it, Modifier.padding(top = 10.dp)) }
                     if (a.sources.isNotEmpty()) Text(tr("Izvori: ", "Sources: ") + a.sources.joinToString("; "),
