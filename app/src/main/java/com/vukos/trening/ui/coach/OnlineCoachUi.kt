@@ -22,7 +22,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.vukos.trening.data.AskUser
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onSizeChanged
@@ -520,13 +519,6 @@ private fun AskUserCard(why: String, ask: AskUser, active: Boolean, replying: Bo
             }
             Text(tr("Nešto drugo", "Something else"), Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(8.dp)).clickable(onClick = onOther)
                 .padding(horizontal = 12.dp, vertical = 6.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
-            if (ask.remember) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Ds.line))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Outlined.BookmarkBorder, null, Modifier.size(14.dp), tint = Ds.sub)
-                    Text(tr("Coach pamti odgovor. Menjaš ga u Coach pamti.", "Coach remembers the answer. Change it in Coach remembers."), fontSize = 12.sp, color = Ds.sub)
-                }
-            }
         }
     }
 }
