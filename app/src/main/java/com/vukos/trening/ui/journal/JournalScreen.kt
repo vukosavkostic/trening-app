@@ -212,7 +212,7 @@ fun JournalScreen(onOpenWorkout: (String) -> Unit, onOpenBodyDay: (LocalDate) ->
             }
             if (stepsAvailable && !selected.isAfter(LocalDate.now())) item {
                 if (stepsGranted) InfoRow(tr("Koraci", "Steps"), daySteps?.let { n -> "%,d".format(java.util.Locale.US, n).let { if (com.vukos.trening.i18n.Lang.en) it else it.replace(',', '.') } } ?: "—", null)
-                else InfoRow(tr("Koraci", "Steps"), tr("Poveži", "Connect")) { stepsAskedAt = System.currentTimeMillis(); stepsPermission.launch(Steps.permissions) }
+                else InfoRow(tr("Koraci", "Steps"), tr("Poveži", "Connect")) { stepsAskedAt = System.currentTimeMillis(); stepsPermission.launch(Steps.permissions + com.vukos.trening.health.Sleep.permissions) }
             }
             item {
                 FoodCard(

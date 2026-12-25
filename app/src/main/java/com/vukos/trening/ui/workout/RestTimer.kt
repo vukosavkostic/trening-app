@@ -31,9 +31,21 @@ object RestTimer {
         com.vukos.trening.reminders.RestAlarm.schedule(TreningApp.instance, at)
     }
 
-    fun start(sec: Int = defaultSec) {
+    /** Vezba za koju tece odmor i odmor koji je za nju planiran (s); +15 / -15 menja i pamti to vreme za vezbu. */
+    private var restExerciseId: String? = null
+    private var planned = 0
+
+    fun start(sec: Int = defaultSec, exerciseId: String? = null) {
         totalSec = sec
+        restExerciseId = exerciseId
+        planned = sec
         setEnd(System.currentTimeMillis() + sec * 1000L)
+    }
+
+    private fun adjust(delta: Int) {
+        val id = restExerciseId ?: return
+        planned = (planned + delta).coerceAtLeast(15)
+        com.vukos.trening.data.ExerciseRest.setUser(id, planned)
     }
 
     private var lastSetId: String? = null
@@ -55,6 +67,7 @@ object RestTimer {
     fun add(sec: Int) {
         val now = System.currentTimeMillis()
         if (!active(now)) { start(sec); return }
+        adjust(sec)
         val rem = remainingSec(now) + sec
         setEnd(now + rem * 1000L)
         totalSec = maxOf(totalSec, rem)
@@ -63,6 +76,7 @@ object RestTimer {
     fun subtract(sec: Int) {
         val now = System.currentTimeMillis()
         if (!active(now)) return
+        adjust(-sec)
         val rem = (remainingSec(now) - sec).coerceAtLeast(1)
         setEnd(now + rem * 1000L)
     }

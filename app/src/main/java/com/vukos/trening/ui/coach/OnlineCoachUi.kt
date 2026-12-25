@@ -725,9 +725,6 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Pitaj Coach", "Ask Coach"),
                     Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ds.ink)
-                if (qa.isNotEmpty() && !busy) Text(tr("Nov razgovor", "New chat"),
-                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { qa.clear(); error = null; convId = null; reveal = 0f; opened = false; replyTo = null }.padding(4.dp),
-                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
             }
             qa.forEachIndexed { i, (q, a) ->
                 Text(q, Modifier.align(Alignment.End).clip(RoundedCornerShape(20.dp)).background(Accent).padding(horizontal = 14.dp, vertical = 10.dp),

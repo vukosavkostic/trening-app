@@ -92,7 +92,7 @@ object CoachStore {
         else emptyMap()
         val s = CoachAi.summary(today, workouts, sets, exercises, routines, items, body, food, settings.trainingGoal, settings.weeklyGoal, local, current,
             catalog = if (withCatalog) exercises.values else emptyList(), steps = steps,
-            injuries = settings.coachInjuries, answers = answers().map { Triple(it.question, it.answer, it.date) }, avoid = avoided())
+            injuries = settings.coachInjuries, answers = answers().map { Triple(it.question, it.answer, it.date) }, avoid = avoided(), declinedPlans = declinedPlans())
         val finished = workouts.filter { it.finishedAt != null }
         val lastKg: (String) -> Double? = { exId -> ExerciseStats.sessions(exId, finished, sets).lastOrNull()?.heaviest?.takeIf { it > 0 } }
         return Triple(s, exercises, lastKg)
@@ -398,7 +398,16 @@ object CoachStore {
     /** Id plana koji je dodat iz ovog predloga, ili null. */
     fun addedPlan(p: NewPlan): String? = prefs.getString(planKey(p), null)?.takeIf { it != "declined" }
     fun planDeclined(p: NewPlan) = prefs.getString(planKey(p), null) == "declined"
-    fun declinePlan(p: NewPlan) { prefs.edit().putString(planKey(p), "declined").apply(); bump() }
+    fun declinePlan(p: NewPlan) {
+        val names = p.items.joinToString(", ") { it.exerciseId }
+        val list = (declinedPlans() + "${p.name}: $names").takeLast(10)
+        prefs.edit().putString(planKey(p), "declined").putString("declined_plans", JSONArray(list).toString()).apply(); bump()
+    }
+
+    /** Odbijeni planovi (naziv i id vezbi), da ih coach ne predlaze ponovo. */
+    fun declinedPlans(): List<String> = runCatching {
+        JSONArray(prefs.getString("declined_plans", "[]")).let { a -> (0 until a.length()).map { a.getString(it) } }
+    }.getOrDefault(emptyList())
 
     /** Dodaje plan na kraj "Moji planovi" (i u rotaciju), sa vezbama iz predloga. */
     /** [skip]: vezbe koje korisniku smetaju ne ulaze u plan; predlog se pamti kao dodat. */

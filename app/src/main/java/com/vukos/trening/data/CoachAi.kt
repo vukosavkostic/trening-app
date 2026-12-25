@@ -171,6 +171,8 @@ object CoachAi {
         answers: List<Triple<String, String, String>> = emptyList(),
         /** Vezbe koje smetaju (id). */
         avoid: Set<String> = emptySet(),
+        /** Planovi koje je korisnik odbio (naziv i vezbe), najnoviji poslednji. */
+        declinedPlans: List<String> = emptyList(),
     ): CoachSummary {
         val from = today.minusWeeks(WEEKS.toLong())
         val finished = workouts.filter { it.finishedAt != null && !it.deleted && !JournalStats.dateOf(it, zone).isBefore(from) }
@@ -339,6 +341,8 @@ object CoachAi {
             .put("injuries", injuries.trim())
             .put("user_answers", JSONArray(answers.map { (q, a, d) -> JSONObject().put("question", q).put("answer", a).put("date", d) }))
             .put("avoid_exercises", JSONArray(avoid.mapNotNull { id -> exercises[id]?.let { "${it.id}|${it.name}" } }))
+            .put("declined_plans", JSONArray(declinedPlans.takeLast(10)))
+            .put("often_skipped", JSONArray(skipped(active, planItems, finished, sets, exercises)))
         if (catalog.isNotEmpty()) {
             // Samo oprema koju korisnik vec koristi (plus sopstvena tezina), da sazetak ostane mali.
             val used = exercises.values.filter { it.id in byEx }.map { it.equipment }.toSet() + "body only"
@@ -405,6 +409,8 @@ with the correct authors, year and journal. If you are not sure, leave it out. D
 Injuries and pain (you do not diagnose; you choose exercises that do not irritate the area):
 - "injuries" is what the user wrote about injuries and limits. "user_answers" are the user's answers to your earlier questions, true until the user changes them.
   "avoid_exercises" are exercises the user said bother them: never put them in a plan or a tip.
+  "declined_plans" are plans the user turned down: do not suggest the same plan again; change what the user may not have liked.
+  "often_skipped" are plan exercises the user often leaves out: prefer another exercise for the same muscle in new plans, and you may suggest replacing it.
 - An injury changes which exercises you pick. It is never a reason to refuse a workout or to skip training other body parts.
   Choose versions that do not load the injured area or put it in the position that provokes it: a machine instead of a free weight,
   a seated or chest supported version, a shorter range of motion, a single-joint exercise instead of a compound one, a lighter load.
@@ -471,6 +477,57 @@ If there is not enough data for useful advice, set enough_data to false, explain
 
     val ASK_SCHEMA: Map<String, Any> = obj(mapOf("answer" to STR, "fact_ids" to FACT_IDS, "source_ids" to SOURCE_IDS, "other_sources" to OTHER,
         "change" to CHANGE, "new_plans" to NEW_PLANS, "schedule" to SCHEDULE, "reorder" to REORDER, "ask_user" to ASK_USER, "title" to STR))
+
+    /**
+     * Vezbe iz plana koje korisnik cesto preskace: u bar 2 od poslednjih treninga po tom planu
+     * (i bar polovini njih) vezba nema nijedan uradjen set.
+     */
+    fun skipped(active: List<Routine>, items: List<RoutineExercise>, finished: List<Workout>, sets: List<WorkoutSet>, exercises: Map<String, Exercise>): List<String> {
+        val doneIn = sets.groupBy { it.workoutId }.mapValues { (_, v) -> v.map { it.exerciseId }.toSet() }
+        return active.flatMap { r ->
+            val ws = finished.filter { it.routineId == r.id }.sortedBy { it.startedAt }.takeLast(6)
+            if (ws.size < 2) return@flatMap emptyList()
+            items.filter { it.routineId == r.id }.mapNotNull { item ->
+                val miss = ws.count { w -> item.exerciseId !in doneIn[w.id].orEmpty() }
+                if (miss >= 2 && miss * 2 >= ws.size) exercises[item.exerciseId]?.let { e -> "${e.id}|${e.name}|${r.name}|skipped $miss of ${ws.size}" } else null
+            }
+        }
+    }
+
+    /* ---------- Zamena vezbe tokom treninga i odmor za vezbu ---------- */
+
+    val SWAP_SCHEMA: Map<String, Any> = obj(mapOf(
+        "options" to mapOf("type" to "array", "items" to obj(mapOf("exercise_id" to STR, "reason" to STR))),
+    ))
+
+    /** Zamena kad korisnik ima povredu ili bol: coach bira do 3 vezbe iz kandidata i kratko kaze zasto. */
+    fun swapPrompt(current: Exercise, candidates: List<Exercise>, injuries: String, lang: String) = buildString {
+        append("The user is in the middle of a workout and wants to replace one exercise with another for the same muscle.\n")
+        append("Pick up to 3 exercises from candidates, best first, that do not load the injury or pain the user wrote. ")
+        append("Leave out a candidate that would hurt it. For each give reason: one short sentence (at most 80 characters) on why it is easier on that spot, ")
+        append("in ${if (lang == "sr") "Serbian (Latin script)" else "English"}, without numbers.\n")
+        append(JSONObject().put("replace", JSONObject().put("exercise_id", current.id).put("name", current.name).put("equipment", current.equipment))
+            .put("injuries_and_pain", injuries)
+            .put("candidates", JSONArray(candidates.map { JSONObject().put("exercise_id", it.id).put("name", it.name).put("equipment", it.equipment).put("muscle", it.primaryMuscle) }))
+            .toString())
+    }
+
+    /** Samo kandidati, bez ponavljanja, najvise 3; razlog bez strelica i tacaka izmedju reci. */
+    fun parseSwap(text: String, candidateIds: Set<String>): List<Pair<String, String>> = runCatching {
+        val arr = JSONObject(text).optJSONArray("options") ?: return emptyList()
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            o.optString("exercise_id").takeIf { it in candidateIds }?.let { it to cleanText(o.optString("reason")).take(100) }
+        }.distinctBy { it.first }.take(3)
+    }.getOrDefault(emptyList())
+
+    val REST_SCHEMA: Map<String, Any> = obj(mapOf("rest_seconds" to mapOf("type" to "integer")))
+
+    fun restPrompt(ex: Exercise) =
+        "Recommended rest between working sets for this exercise, for muscle growth and strength, in seconds (one number from 45 to 300). " +
+            JSONObject().put("name", ex.name).put("equipment", ex.equipment).put("muscle", ex.primaryMuscle).put("category", ex.category).toString()
+
+    fun parseRest(text: String): Int? = runCatching { JSONObject(text).optInt("rest_seconds") }.getOrNull()?.takeIf { it in 45..300 }
 
     fun weeklyPrompt(s: CoachSummary) = "Weekly review. Give the most useful tips for the coming week.\n\n${s.json}"
 

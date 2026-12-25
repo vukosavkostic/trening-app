@@ -118,7 +118,16 @@ interface WorkoutDao {
            ORDER BY s.setIndex"""
     )
     suspend fun previousSets(exerciseId: String, currentWorkoutId: String): List<WorkoutSet>
+
+    /** U koliko zavrsenih treninga je svaka vezba radjena. */
+    @Query(
+        """SELECT s.exerciseId AS exerciseId, COUNT(DISTINCT s.workoutId) AS n FROM workout_set s JOIN workout w ON w.id = s.workoutId
+           WHERE s.done = 1 AND s.deleted = 0 AND w.deleted = 0 AND w.finishedAt IS NOT NULL GROUP BY s.exerciseId"""
+    )
+    suspend fun exerciseCounts(): List<ExerciseCount>
 }
+
+data class ExerciseCount(val exerciseId: String, val n: Int)
 
 @Dao
 interface BodyDao {

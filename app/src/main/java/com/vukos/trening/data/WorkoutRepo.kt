@@ -254,6 +254,17 @@ object WorkoutRepo {
         }
     }
 
+    /** Zamena vezbe i u planu: ista stavka (setovi, ponavljanja), nova vezba, bez stare tezine. */
+    suspend fun replaceInPlan(routineId: String, oldExerciseId: String, newExerciseId: String) {
+        val r = db.routines().get(routineId) ?: return
+        val items = db.routines().getExercises(routineId)
+        val item = items.firstOrNull { it.exerciseId == oldExerciseId } ?: return
+        db.withTransaction {
+            db.routines().upsertExercises(listOf(item.copy(exerciseId = newExerciseId, targetKg = null)))
+            db.routines().upsert(r.copy(updatedAt = System.currentTimeMillis(), dirty = true))
+        }
+    }
+
     suspend fun setType(set: WorkoutSet, type: String) = updateSet(set.copy(setType = type))
 
     suspend fun saveExerciseNote(exerciseId: String, note: String) {
