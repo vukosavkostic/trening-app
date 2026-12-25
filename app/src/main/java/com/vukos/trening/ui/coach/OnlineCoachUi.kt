@@ -475,14 +475,17 @@ fun NewPlanCard(plan: com.vukos.trening.data.NewPlan, modifier: Modifier = Modif
         plan.items.forEach { item ->
             val reps = if (item.repsMax == item.repsMin) "${item.repsMin}" else tr("${item.repsMin} do ${item.repsMax}", "${item.repsMin} to ${item.repsMax}")
             val off = item.exerciseId in avoided
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(names[item.exerciseId] ?: "", Modifier.weight(1f), fontSize = 14.sp, color = if (off) Ds.faint else Ds.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            // Ime vezbe ceo red (do 2 reda), ispod setovi i "Smeta mi".
+            Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                Text(names[item.exerciseId] ?: "", fontSize = 14.sp, color = if (off) Ds.faint else Ds.ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     textDecoration = if (off) TextDecoration.LineThrough else null)
-                Text("${item.sets} × $reps", fontSize = 14.sp, color = Ds.sub)
-                // "Smeta mi": coach pamti i vise ne predlaze tu vezbu.
-                if (added == null) Text(if (off) tr("Vrati", "Undo") else tr("Smeta mi", "Bothers me"),
-                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { CoachStore.avoid(item.exerciseId, !off) }.padding(horizontal = 4.dp, vertical = 2.dp),
-                    fontSize = 13.sp, color = Ds.aText)
+                Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${item.sets} × $reps", Modifier.weight(1f), fontSize = 13.sp, color = Ds.sub)
+                    // "Smeta mi": coach pamti i vise ne predlaze tu vezbu.
+                    if (added == null) Text(if (off) tr("Vrati", "Undo") else tr("Smeta mi", "Bothers me"),
+                        Modifier.clip(RoundedCornerShape(8.dp)).clickable { CoachStore.avoid(item.exerciseId, !off) }.padding(horizontal = 4.dp, vertical = 2.dp),
+                        fontSize = 13.sp, color = Ds.aText)
+                }
             }
         }
         if (added != null) Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
