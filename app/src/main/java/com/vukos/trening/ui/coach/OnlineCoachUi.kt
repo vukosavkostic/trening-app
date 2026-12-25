@@ -163,6 +163,7 @@ fun OnlineCoachSettingsScreen(onBack: () -> Unit, onGoal: () -> Unit) {
                 Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
             }
         }
+        CoachMemory()
         Text(tr("Anthropic ključ", "Anthropic key"), Modifier.padding(start = 16.dp, top = 10.dp), fontSize = 13.sp, color = Ds.sub)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Ds.s1).padding(18.dp)) {
             if (hasKey) {
@@ -241,6 +242,7 @@ fun OnlineCoachSettingsScreen(onBack: () -> Unit, onGoal: () -> Unit) {
                         Text(tr("${CoachAi.FOOD_DAYS} dana", "${CoachAi.FOOD_DAYS} days"), fontSize = 15.sp, color = Ds.sub)
                     }
                     Row2(tr("Beleške", "Notes"), tr("Uz trening, vežbu, plan i merenje", "On workouts, exercises, plans and check-ins")) {}
+                    Row2(tr("Povrede i odgovori", "Injuries and answers"), tr("Šta si napisao i odgovorio coachu", "What you wrote and answered Coach")) {}
                     Row2(tr("Koraci", "Steps"), divider = false) { Text(c?.let { tr("${it.stepDays} dana", "${it.stepDays} days") } ?: "", fontSize = 15.sp, color = Ds.sub) }
                 }
                 Text(tr("Uslovi korišćenja Anthropic API-ja", "Anthropic API terms"),
@@ -250,6 +252,40 @@ fun OnlineCoachSettingsScreen(onBack: () -> Unit, onGoal: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Pill(tr("Ne sada", "Not now"), false, Modifier.weight(1f)) { preview = false }
                     Pill(tr("Uključi", "Turn on"), true, Modifier.weight(1f)) { settings.onlineCoach = true; on = true; preview = false }
+                }
+            }
+        }
+    }
+}
+
+/** Povrede i ogranicenja (tekst korisnika) i ono sto coach pamti: odgovori na pitanja i vezbe koje smetaju. */
+@Composable
+private fun CoachMemory() {
+    val settings = TreningApp.instance.settings
+    var injuries by remember { mutableStateOf(settings.coachInjuries) }
+    val answers = remember(CoachStore.version) { CoachStore.answers() }
+    val avoided = remember(CoachStore.version) { CoachStore.avoided() }
+    var names by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    LaunchedEffect(avoided) { names = avoided.associateWith { TreningApp.instance.db.exercises().get(it)?.name ?: "?" } }
+    Text(tr("Povrede i ograničenja", "Injuries and limits"), Modifier.padding(start = 16.dp, top = 10.dp), fontSize = 13.sp, color = Ds.sub)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Ds.s1).padding(18.dp)) {
+        Text(tr("Coach bira vežbe koje ih ne opterećuju", "Coach picks exercises that do not load them"), fontSize = 13.sp, color = Ds.sub)
+        BasicTextField(
+            injuries, { injuries = it.take(500); settings.coachInjuries = injuries },
+            textStyle = TextStyle(fontSize = 16.sp, color = Ds.ink), cursorBrush = SolidColor(Accent),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(Ds.s2).padding(14.dp),
+            decorationBox = { inner -> Box { if (injuries.isEmpty()) Text(tr("Na primer: levo rame ispada", "For example: left shoulder dislocates"), color = Ds.faint, fontSize = 16.sp); inner() } },
+        )
+    }
+    if (answers.isNotEmpty() || avoided.isNotEmpty()) {
+        Text(tr("Coach pamti", "Coach remembers"), Modifier.padding(start = 16.dp, top = 10.dp), fontSize = 13.sp, color = Ds.sub)
+        Group {
+            val rows = answers.map { a -> Triple(a.question, a.answer) { CoachStore.forgetUserAnswer(a) } } +
+                avoided.map { id -> Triple(names[id] ?: "", tr("Smeta mi", "Bothers me")) { CoachStore.avoid(id, false) } }
+            rows.forEachIndexed { i, (label, value, remove) ->
+                Row2(label, value, divider = i < rows.lastIndex) {
+                    Text(tr("Ukloni", "Remove"), Modifier.clip(RoundedCornerShape(8.dp)).clickable { remove() }.padding(4.dp),
+                        fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
                 }
             }
         }
@@ -386,15 +422,22 @@ fun NewPlanCard(plan: com.vukos.trening.data.NewPlan, modifier: Modifier = Modif
     LaunchedEffect(plan) { names = plan.items.associate { it.exerciseId to (db.exercises().get(it.exerciseId)?.name ?: "?") } }
     val added = remember(plan, CoachStore.version) { CoachStore.addedPlan(plan) }
     val declined = remember(plan, CoachStore.version) { CoachStore.planDeclined(plan) }
+    val avoided = remember(CoachStore.version) { CoachStore.avoided() }
     if (declined) return
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ds.s2).padding(14.dp)) {
         com.vukos.trening.ui.common.Kicker(tr("Nov plan", "New plan"), Ds.aText)
         Text(plan.name, Modifier.padding(top = 4.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ds.ink)
         plan.items.forEach { item ->
             val reps = if (item.repsMax == item.repsMin) "${item.repsMin}" else tr("${item.repsMin} do ${item.repsMax}", "${item.repsMin} to ${item.repsMax}")
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(names[item.exerciseId] ?: "", Modifier.weight(1f), fontSize = 14.sp, color = Ds.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val off = item.exerciseId in avoided
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(names[item.exerciseId] ?: "", Modifier.weight(1f), fontSize = 14.sp, color = if (off) Ds.faint else Ds.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textDecoration = if (off) TextDecoration.LineThrough else null)
                 Text("${item.sets} × $reps", fontSize = 14.sp, color = Ds.sub)
+                // "Smeta mi": coach pamti i vise ne predlaze tu vezbu.
+                if (added == null) Text(if (off) tr("Vrati", "Undo") else tr("Smeta mi", "Bothers me"),
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { CoachStore.avoid(item.exerciseId, !off) }.padding(horizontal = 4.dp, vertical = 2.dp),
+                    fontSize = 13.sp, color = Ds.aText)
             }
         }
         if (added != null) Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -403,7 +446,9 @@ fun NewPlanCard(plan: com.vukos.trening.data.NewPlan, modifier: Modifier = Modif
                 fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
         } else Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Pill(tr("Odbij", "Decline"), false, Modifier.weight(1f)) { CoachStore.declinePlan(plan) }
-            Pill(tr("Dodaj plan", "Add plan"), true, Modifier.weight(1f)) { scope.launch { CoachStore.addPlan(plan) } }
+            Pill(tr("Dodaj plan", "Add plan"), true, Modifier.weight(1f), enabled = plan.items.any { it.exerciseId !in avoided }) {
+                scope.launch { CoachStore.addPlan(plan, avoided) }
+            }
         }
     }
 }
@@ -415,20 +460,29 @@ fun NewPlanCard(plan: com.vukos.trening.data.NewPlan, modifier: Modifier = Modif
 fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var question by remember { mutableStateOf(prefill) }
+    // Uvek se otvara nov razgovor; svi raniji razgovori su ispod, kad se prozor prevuce nagore.
     val qa = remember { mutableStateListOf<Pair<String, AiAnswer?>>() }
+    var convId by remember { mutableStateOf<String?>(null) }
+    val history = remember(CoachStore.version, convId) { CoachStore.conversations().filter { it.id != convId } }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(Unit) { suggestions = runCatching { CoachStore.questions() }.getOrDefault(emptyList()) }
-    fun send(q: String) {
-        if (q.isBlank() || busy) return
+    fun open(c: CoachStore.Conversation) {
+        qa.clear(); c.entries.forEach { e -> CoachStore.answerOf(e.answerJson)?.let { qa.add(e.question to it) } }
+        convId = c.id; error = null
+    }
+    /** [shown] je tekst u balonu, [asked] ono sto coach dobija (posle dugmeta: prvo pitanje i odgovor). */
+    fun send(shown: String, asked: String = shown) {
+        if (shown.isBlank() || busy) return
         busy = true; error = null; question = ""
-        qa.add(q to null)
+        val chat = qa.mapNotNull { (q, a) -> a?.let { q to (it.askUser?.question ?: it.answer) } }
+        qa.add(shown to null)
         scope.launch {
-            val r = runCatching { CoachStore.ask(q) }
+            val r = runCatching { CoachStore.ask(asked, chat) }
             busy = false
-            r.onSuccess { qa[qa.size - 1] = q to it }.onFailure {
-                qa.removeAt(qa.size - 1); question = q
+            r.onSuccess { qa[qa.size - 1] = shown to it; convId = CoachStore.addExchange(convId, shown, CoachStore.answerJson(it), it.title) }.onFailure {
+                qa.removeAt(qa.size - 1); if (shown == asked) question = shown
                 error = when {
                     it is CoachAiClient.LimitReached -> tr("Mesečni limit je potrošen. Promeni ga u Podešavanjima.", "The monthly limit is used up. Change it in Settings.")
                     !CoachStore.online() -> tr("Nema interneta.", "No internet.")
@@ -437,17 +491,39 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
             }
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Ds.s2) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false), containerColor = Ds.s2) {
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(tr("Pitaj Coach", "Ask Coach"), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ds.ink)
-            qa.forEach { (q, a) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Pitaj Coach", "Ask Coach"), Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ds.ink)
+                if (qa.isNotEmpty() && !busy) Text(tr("Nov razgovor", "New chat"),
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { qa.clear(); error = null; convId = null }.padding(4.dp),
+                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
+            }
+            qa.forEachIndexed { i, (q, a) ->
                 Text(q, Modifier.align(Alignment.End).clip(RoundedCornerShape(20.dp)).background(Accent).padding(horizontal = 14.dp, vertical = 10.dp),
                     fontSize = 15.sp, color = Color.White)
                 if (a == null) Text(tr("Coach čita tvoje podatke", "Coach is reading your data"), fontSize = 14.sp, color = Ds.sub)
                 else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ds.s1).padding(14.dp)) {
                     // Kao u dizajnu (F4): odgovor, izmena ili nov plan, pa izvori na dnu kartice.
                     Text(a.answer, fontSize = 15.sp, lineHeight = 22.sp, color = Ds.ink)
+                    a.askUser?.let { ask ->
+                        Text(ask.question, Modifier.padding(top = 10.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
+                        // Dugmici samo na poslednjem pitanju; odgovor se salje coachu zajedno sa prvim pitanjem.
+                        if (i == qa.lastIndex && !busy) {
+                            val first = qa.getOrNull(i - 1)?.takeIf { it.second?.askUser == null }?.first ?: q
+                            FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                (ask.options + tr("Ti izaberi", "You choose")).forEachIndexed { k, opt ->
+                                    val choose = k == ask.options.size
+                                    Text(opt, Modifier.clip(RoundedCornerShape(16.dp)).background(if (choose) Ds.s3 else Accent).clickable {
+                                        if (ask.remember && !choose) CoachStore.rememberUserAnswer(ask.question, opt)
+                                        val reply = if (choose) "Choose for me, without asking again." else opt
+                                        send(opt, "$first\n(Your question: ${ask.question} My answer: $reply)")
+                                    }.padding(horizontal = 14.dp, vertical = 8.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                                }
+                            }
+                        }
+                    }
                     a.change?.let { PlanChangeCard(it, Modifier.padding(top = 10.dp)) }
                     a.newPlan?.let { NewPlanCard(it, Modifier.padding(top = 10.dp)) }
                     if (a.sources.isNotEmpty()) Text(tr("Izvori: ", "Sources: ") + a.sources.joinToString("; "),
@@ -473,6 +549,17 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
             }
             // AI napomena je poslednja, na dnu lista.
             if (qa.any { it.second != null }) Text(AI_NOTE, Modifier.fillMaxWidth(), fontSize = 12.sp, color = Ds.faint, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            if (history.isNotEmpty() && !busy) {
+                Text(tr("Raniji razgovori", "Earlier chats"), Modifier.padding(start = 16.dp, top = 16.dp), fontSize = 13.sp, color = Ds.sub)
+                Group {
+                    history.forEachIndexed { i, c ->
+                        val day = java.time.Instant.ofEpochMilli(c.updated).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                        val date = day.format(java.time.format.DateTimeFormatter.ofPattern(if (com.vukos.trening.i18n.Lang.en) "MMM d" else "d. MMM",
+                            if (com.vukos.trening.i18n.Lang.en) java.util.Locale.ENGLISH else java.util.Locale.forLanguageTag("sr-Latn")))
+                        Row2(c.title, divider = i < history.lastIndex, onClick = { open(c) }) { Text(date, fontSize = 14.sp, color = Ds.sub) }
+                    }
+                }
+            }
         }
     }
 }

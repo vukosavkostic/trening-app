@@ -127,6 +127,40 @@ class CoachAiTest {
         assertNull(CoachAi.validNewPlan(plan("row", "made_up"), s))
     }
 
+    @Test fun injuriesAnswersAndAvoidedExercisesReachCoach() {
+        val row = Exercise(id = "row", name = "Barbell row", primaryMuscle = "middle back", equipment = "barbell")
+        val s = CoachAi.summary(today, workouts, sets, ex + (row.id to row), listOf(routine), listOf(item), emptyList(), emptyList(), "muscle", 3, emptyList(),
+            zone = zone, catalog = listOf(bench, row), injuries = "Levo rame ispada",
+            answers = listOf(Triple("Da li je upala prošla?", "Prošla", "2026-12-20")), avoid = setOf("row"))
+        val j = JSONObject(s.json)
+        assertEquals("Levo rame ispada", j.getString("injuries"))
+        assertEquals("Prošla", j.getJSONArray("user_answers").getJSONObject(0).getString("answer"))
+        assertEquals("row|Barbell row", j.getJSONArray("avoid_exercises").getString(0))
+        fun plan(vararg ids: String) = JSONObject().put("apply", true).put("name", "Leđa").put("exercises", org.json.JSONArray(ids.map {
+            JSONObject().put("exercise_id", it).put("sets", 3).put("reps_min", 8).put("reps_max", 12)
+        }))
+        // Vezba koja smeta ne ulazi u plan; sa jednom vezbom plan ne prolazi.
+        assertNull(CoachAi.validNewPlan(plan("row", "bench"), s))
+        val p = CoachAi.askPrompt(s, "Trening nogu", listOf("Predloži trening" to "Evo plana"))
+        assertTrue("<chat>" in p && "Evo plana" in p && "never a reason to refuse" in CoachAi.SYSTEM)
+    }
+
+    @Test fun coachQuestionWithButtons() {
+        val s = summary()
+        fun answer(ask: JSONObject) = JSONObject().put("answer", "Pitam zbog beleške.").put("fact_ids", org.json.JSONArray()).put("title", "Trening nogu")
+            .put("new_plan", JSONObject().put("apply", true).put("name", "X").put("exercises", org.json.JSONArray()))
+            .put("ask_user", ask).toString()
+        val a = CoachAi.parseAnswer(answer(JSONObject().put("ask", true).put("question", "Da li je upala prošla?")
+            .put("options", org.json.JSONArray(listOf("Prošla", "I dalje traje"))).put("remember", true)), s, ex) { null }
+        assertEquals(listOf("Prošla", "I dalje traje"), a.askUser!!.options)
+        assertTrue(a.askUser!!.remember)
+        assertNull(a.newPlan)
+        assertEquals("Trening nogu", a.title)
+        // Pitanje sa jednim odgovorom ne prolazi.
+        val b = CoachAi.parseAnswer(answer(JSONObject().put("ask", true).put("question", "?").put("options", org.json.JSONArray(listOf("Da"))).put("remember", false)), s, ex) { null }
+        assertNull(b.askUser)
+    }
+
     @Test fun cost() {
         assertEquals(1500L, CoachAi.costMicroUsd(5000, 2000))
     }

@@ -91,7 +91,8 @@ object CoachStore {
             (0L until 30L).mapNotNull { d -> today.minusDays(d).let { day -> com.vukos.trening.health.Steps.forDay(ctx, day)?.takeIf { it > 0 }?.let { day to it } } }.toMap()
         else emptyMap()
         val s = CoachAi.summary(today, workouts, sets, exercises, routines, items, body, food, settings.trainingGoal, settings.weeklyGoal, local, current,
-            catalog = if (withCatalog) exercises.values else emptyList(), steps = steps)
+            catalog = if (withCatalog) exercises.values else emptyList(), steps = steps,
+            injuries = settings.coachInjuries, answers = answers().map { Triple(it.question, it.answer, it.date) }, avoid = avoided())
         val finished = workouts.filter { it.finishedAt != null }
         val lastKg: (String) -> Double? = { exId -> ExerciseStats.sessions(exId, finished, sets).lastOrNull()?.heaviest?.takeIf { it > 0 } }
         return Triple(s, exercises, lastKg)
@@ -141,18 +142,21 @@ object CoachStore {
     /* ---------- Pitanja ---------- */
 
     /**
-     * Pitanje coachu. Isto pitanje sa istim podacima vraca sacuvan odgovor (model nema podesavanje nasumicnosti,
+     * Pitanje coachu. [chat] su poslednje razmene iz razgovora (da coach razume nastavak).
+     * Isto pitanje sa istim podacima i istim razgovorom vraca sacuvan odgovor (model nema podesavanje nasumicnosti,
      * pa bi svaki novi poziv mogao da da drugaciji plan). Ako odgovor ima broj koji nije u navedenim cinjenicama, pita se jos jednom.
      */
-    suspend fun ask(question: String): AiAnswer {
+    suspend fun ask(question: String, chat: List<Pair<String, String>> = emptyList()): AiAnswer {
         val (s, ex, lastKg) = summary(withCatalog = true)
+        val recent = chat.takeLast(CHAT_CONTEXT)
         val key = "ask_" + java.security.MessageDigest.getInstance("SHA-256")
-            .digest("$lang|${question.trim().lowercase()}|${s.json}".toByteArray()).joinToString("") { "%02x".format(it) }.take(32)
+            .digest("$lang|${question.trim().lowercase()}|${recent.joinToString("|") { "${it.first}>${it.second}" }}|${s.json}".toByteArray())
+            .joinToString("") { "%02x".format(it) }.take(32)
         prefs.getString(key, null)?.let { saved -> runCatching { return CoachAi.parseAnswer(saved, s, ex, lastKg) } }
-        val prompt = CoachAi.askPrompt(s, question)
+        val prompt = CoachAi.askPrompt(s, question, recent)
         var text = CoachAiClient.call(prompt, CoachAi.ASK_SCHEMA)
         var answer = CoachAi.parseAnswer(text, s, ex, lastKg)
-        if (!CoachAi.numbersOk(answer, question)) {
+        if (answer.askUser == null && !CoachAi.numbersOk(answer, question)) {
             text = CoachAiClient.call("$prompt\n\nCheck: every number in answer must be in a fact you cite in fact_ids, with the same period.", CoachAi.ASK_SCHEMA)
             answer = CoachAi.parseAnswer(text, s, ex, lastKg)
         }
@@ -167,6 +171,111 @@ object CoachStore {
         keys.dropLast(20).forEach { e.remove(it) }
         e.putString("ask_keys", JSONArray(keys.takeLast(20)).toString()).apply()
     }
+
+    /* ---------- Sta coach pamti o korisniku (u Podesavanjima, ne brise se sa kesom) ---------- */
+
+    data class UserAnswer(val question: String, val answer: String, val date: String)
+
+    fun answers(): List<UserAnswer> = runCatching {
+        JSONArray(TreningApp.instance.settings.coachAnswers).let { a ->
+            (0 until a.length()).map { a.getJSONObject(it).let { o -> UserAnswer(o.getString("q"), o.getString("a"), o.optString("date")) } }
+        }
+    }.getOrDefault(emptyList())
+
+    private fun saveAnswers(list: List<UserAnswer>) {
+        TreningApp.instance.settings.coachAnswers =
+            JSONArray(list.takeLast(20).map { JSONObject().put("q", it.question).put("a", it.answer).put("date", it.date) }).toString()
+        bump()
+    }
+
+    /** Odgovor na pitanje coacha koji vazi i ubuduce; isto pitanje dobija novi odgovor. */
+    fun rememberUserAnswer(question: String, answer: String) =
+        saveAnswers(answers().filter { it.question != question } + UserAnswer(question, answer, LocalDate.now().toString()))
+
+    fun forgetUserAnswer(a: UserAnswer) = saveAnswers(answers().filter { it != a })
+
+    fun avoided(): Set<String> = runCatching {
+        JSONArray(TreningApp.instance.settings.coachAvoid).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+    }.getOrDefault(emptySet())
+
+    /** "Smeta mi": vezba vise ne ulazi u predloge. */
+    fun avoid(exerciseId: String, on: Boolean = true) {
+        val set = if (on) avoided() + exerciseId else avoided() - exerciseId
+        TreningApp.instance.settings.coachAvoid = JSONArray(set.toList()).toString()
+        bump()
+    }
+
+    /* ---------- Razgovori u "Pitaj Coach": svi, u datoteci na telefonu, sa naslovom ---------- */
+
+    /** Jedna razmena: pitanje i odgovor (JSON iz [answerJson], da se kartice plana i izmena prikazu kao pre). */
+    data class ChatEntry(val question: String, val answerJson: String)
+    data class Conversation(val id: String, val title: String, val updated: Long, val entries: List<ChatEntry>)
+
+    fun conversations(): List<Conversation> = runCatching {
+        JSONArray(chatFile().takeIf { it.exists() }?.readText() ?: "[]").let { a ->
+            (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
+                Conversation(o.getString("id"), o.optString("title"), o.optLong("updated"),
+                    o.getJSONArray("entries").let { e -> (0 until e.length()).map { e.getJSONObject(it).let { x -> ChatEntry(x.getString("q"), x.getString("a")) } } })
+            }
+        }
+    }.getOrDefault(emptyList()).sortedByDescending { it.updated }
+
+    private fun saveConversations(list: List<Conversation>) {
+        val text = JSONArray(list.sortedByDescending { it.updated }.map { c ->
+            JSONObject().put("id", c.id).put("title", c.title).put("updated", c.updated)
+                .put("entries", JSONArray(c.entries.map { JSONObject().put("q", it.question).put("a", it.answerJson) }))
+        }).toString()
+        // Prvo u privremenu datoteku pa zamena, da se razgovori ne izgube ako se upis prekine.
+        val f = chatFile()
+        val tmp = java.io.File(f.parentFile, f.name + ".tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(f)) { f.writeText(text); tmp.delete() }
+        bump()
+    }
+
+    /** Dodaje razmenu u razgovor [id] (null = nov razgovor) i vraca id razgovora. Naslov daje coach u prvom odgovoru. */
+    fun addExchange(id: String?, question: String, answerJson: String, title: String): String {
+        val all = conversations()
+        val old = all.firstOrNull { it.id == id }
+        val c = Conversation(
+            old?.id ?: java.util.UUID.randomUUID().toString(),
+            old?.title?.takeIf { it.isNotBlank() } ?: title.ifBlank { question.take(40) },
+            System.currentTimeMillis(),
+            (old?.entries ?: emptyList()) + ChatEntry(question, answerJson),
+        )
+        saveConversations(all.filter { it.id != c.id } + c)
+        return c.id
+    }
+
+    fun deleteConversation(id: String) = saveConversations(conversations().filter { it.id != id })
+
+    private fun chatFile() = java.io.File(TreningApp.instance.filesDir, "coach_chats_$lang.json")
+    /** Koliko poslednjih razmena coach dobija uz pitanje. */
+    const val CHAT_CONTEXT = 3
+
+    /** Odgovor za cuvanje u razgovoru: onakav kakav je bio (vec proveren), bez ponovne provere sa danasnjim podacima. */
+    fun answerJson(a: AiAnswer): String = JSONObject().put("answer", a.answer)
+        .put("facts", JSONArray(a.facts.map { JSONObject().put("id", it.id).put("label", it.label).put("value", it.value) }))
+        .put("change", changeJson(a.change) ?: JSONObject.NULL)
+        .put("plan", a.newPlan?.let { p -> JSONObject().put("name", p.name).put("items", JSONArray(p.items.map {
+            JSONObject().put("ex", it.exerciseId).put("sets", it.sets).put("min", it.repsMin).put("max", it.repsMax) })) } ?: JSONObject.NULL)
+        .put("sources", JSONArray(a.sources))
+        .put("ask", a.askUser?.let { JSONObject().put("q", it.question).put("options", JSONArray(it.options)).put("remember", it.remember) } ?: JSONObject.NULL)
+        .toString()
+
+    fun answerOf(json: String): AiAnswer? = runCatching {
+        val o = JSONObject(json)
+        AiAnswer(
+            o.getString("answer"),
+            o.getJSONArray("facts").let { a -> (0 until a.length()).map { a.getJSONObject(it).let { f -> Fact(f.getString("id"), f.getString("label"), f.getString("value")) } } },
+            changeOf(o.optJSONObject("change")),
+            o.optJSONObject("plan")?.let { p -> NewPlan(p.getString("name"), p.getJSONArray("items").let { a -> (0 until a.length()).map { a.getJSONObject(it).let { i ->
+                NewPlanItem(i.getString("ex"), i.getInt("sets"), i.getInt("min"), i.getInt("max")) } } }) },
+            o.optJSONArray("sources")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
+            o.optJSONObject("ask")?.let { q -> AskUser(q.getString("q"), q.getJSONArray("options").let { a -> (0 until a.length()).map { a.getString(it) } }, q.optBoolean("remember")) },
+        )
+    }.getOrNull()
+
 
     suspend fun questions(): List<String> = CoachAi.suggestedQuestions(summary().first)
 
@@ -219,11 +328,12 @@ object CoachStore {
     fun declinePlan(p: NewPlan) { prefs.edit().putString(planKey(p), "declined").apply(); bump() }
 
     /** Dodaje plan na kraj "Moji planovi" (i u rotaciju), sa vezbama iz predloga. */
-    suspend fun addPlan(p: NewPlan): String {
+    /** [skip]: vezbe koje korisniku smetaju ne ulaze u plan; predlog se pamti kao dodat. */
+    suspend fun addPlan(p: NewPlan, skip: Set<String> = emptySet()): String {
         val order = (db.routines().observeAll().first().maxOfOrNull { it.sortOrder } ?: -1) + 1
         val r = Routine(name = p.name, sortOrder = order, notes = com.vukos.trening.i18n.tr("Predlog coacha", "Suggested by Coach"))
         db.routines().upsert(r)
-        db.routines().upsertExercises(p.items.mapIndexed { i, it ->
+        db.routines().upsertExercises(p.items.filter { it.exerciseId !in skip }.mapIndexed { i, it ->
             RoutineExercise(routineId = r.id, exerciseId = it.exerciseId, position = i, targetSets = it.sets, repsMin = it.repsMin, repsMax = it.repsMax)
         })
         prefs.edit().putString(planKey(p), r.id).apply()
@@ -253,7 +363,8 @@ object CoachStore {
     /** Uklanja sve sto je coach zapamtio (kad se online coach iskljuci, ostaje samo istorija izmena). */
     fun clearCache() {
         val e = prefs.edit()
-        prefs.all.keys.filter { it == "weekly" || it.startsWith("next_") || it.startsWith("note_") }.forEach { e.remove(it) }
+        // Razgovor i ono sto coach pamti o korisniku (povrede, odgovori) ostaju.
+        prefs.all.keys.filter { it == "weekly" || it == "ask_keys" || it.startsWith("next_") || it.startsWith("note_") || it.startsWith("ask_") }.forEach { e.remove(it) }
         e.apply(); bump()
     }
 }
