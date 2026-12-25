@@ -60,11 +60,17 @@ object CoachNotify {
         val nearPr = Coach.nearRecord(today, routines, items, workouts, sets, exercises,
             planId = todayTip?.let { t -> routines.firstOrNull { !it.deleted && t.title.contains(it.name) }?.id })
         val noteTip = com.vukos.trening.data.Notes.special(com.vukos.trening.data.NoteStore.all(), today)
+        val progTip = com.vukos.trening.data.Progression.tip(routines, items, workouts, sets, exercises,
+            com.vukos.trening.data.ProgressStore::seen, com.vukos.trening.data.CoachStore.enabled)
+            ?.takeIf { prefs.getString("prog", "") != it.id }
         val msg: Pair<String, String>? = when {
             noteTip != null -> tr("Coach ima update za tebe", "Coach has an update for you") to
                 (if (noteTip.id.startsWith("note_ask")) noteTip.title + " " + tr("Javi, pa ti kažem šta danas da radiš.", "Let me know, and I will tell you what to do today.") else noteTip.title)
             deload != null && prefs.getLong("deload", Long.MIN_VALUE) < today.minusDays(6).toEpochDay() ->
                 tr("Coach predlaže lakšu nedelju", "Coach suggests a lighter week") to deload.text.also { prefs.edit().putLong("deload", today.toEpochDay()).apply() }
+            progTip != null -> ("Coach: " + progTip.title) to
+                (if (progTip.id.startsWith("prog_easy")) tr("Vreme je za teži plan. Otvori da vidiš predlog.", "Time for a harder plan. Open it to see the suggestion.") else progTip.text)
+                    .also { prefs.edit().putString("prog", progTip.id).apply() }
             todayTip != null -> todayTip.title to todayTip.text
             nearPr != null -> nearPr.title to nearPr.text
             off != null && prefs.getLong("off_for", Long.MIN_VALUE) != lastDay!!.toEpochDay() ->

@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vukos.trening.TreningApp
+import kotlinx.coroutines.launch
 import com.vukos.trening.data.Coach
 import com.vukos.trening.data.CoachTip
 import com.vukos.trening.ui.theme.Ds
@@ -97,7 +98,13 @@ fun rememberSpecialTip(tips: List<CoachTip>): CoachTip? {
     val notes = remember(nv) { com.vukos.trening.data.NoteStore.all() }
     LaunchedEffect(nv) { notes.filter { !it.coachRead && it.day >= LocalDate.now().minusDays(3).toEpochDay() }.forEach { com.vukos.trening.data.NoteStore.read(it.id) } }
     val note = remember(notes, lang) { com.vukos.trening.data.Notes.special(notes, LocalDate.now()) }
-    return note ?: tips.firstOrNull { it.id == "deload" } ?: today
+    // Napredak: plan koji je postao lak (posle svaka 3 treninga tog plana).
+    val pv = com.vukos.trening.data.ProgressStore.version
+    val progress = remember(workouts, sets, exercises, routines, items, lang, pv, com.vukos.trening.data.CoachStore.enabled) {
+        com.vukos.trening.data.Progression.tip(routines, items, workouts, sets, exercises.associateBy { it.id },
+            com.vukos.trening.data.ProgressStore::seen, com.vukos.trening.data.CoachStore.enabled)
+    }
+    return note ?: tips.firstOrNull { it.id == "deload" } ?: progress ?: today
 }
 
 /** Red na dnu plocice "Ova nedelja": koliko saveta ima, dodir otvara Coach ekran. */
@@ -113,6 +120,7 @@ fun CoachLine(count: Int, onClick: () -> Unit, special: CoachTip? = null) {
             when {
                 special?.id?.startsWith("note") == true -> tr("Coach ima update za tebe", "Coach has an update for you")
                 special?.id == "deload" -> tr("Coach predlaže lakšu nedelju", "Coach suggests a lighter week")
+                special?.id?.startsWith("prog_") == true -> tr("Coach: vreme je za napredak", "Coach: time to progress")
                 special?.id == "today" -> tr("Coach predlaže današnji trening", "Coach suggests today's workout")
                 count == 0 -> tr("Coach nema novih saveta", "No new tips from Coach")
                 else -> tr("Coach ima ${Coach.countText(count)}", "Coach has ${Coach.countText(count)}")
@@ -140,6 +148,7 @@ fun CoachScreen(onBack: () -> Unit) {
     val tips = rememberWeeklyTips()
     var info by remember { mutableStateOf<CoachTip?>(null) }
     var ask by remember { mutableStateOf(false) }
+    var askText by remember { mutableStateOf("") }
     var refresh by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     Column(
         Modifier.fillMaxSize().background(Ds.bg).statusBarsPadding().verticalScroll(rememberScrollState())
@@ -158,7 +167,7 @@ fun CoachScreen(onBack: () -> Unit) {
         Text("Coach", Modifier.padding(top = 8.dp, bottom = 4.dp), fontSize = 34.sp, fontWeight = FontWeight.Bold,
             letterSpacing = (-0.68).sp, color = Ds.ink)
         val special = rememberSpecialTip(tips)
-        if (special != null) SpecialTip(special, onInfo = { info = it })
+        if (special != null) SpecialTip(special, onInfo = { info = it }, onAsk = { askText = it; ask = true })
         else {
             // Online saveti (kad su ukljuceni i stigli) zamenjuju lokalne, da isti savet ne bude dva puta.
             val aiShown = OnlineCoachSection(tips.size, refresh, onInfo = { info = it }, onAsk = { ask = true })
@@ -166,7 +175,7 @@ fun CoachScreen(onBack: () -> Unit) {
         }
     }
     info?.let { TipInfoSheet(it) { info = null } }
-    if (ask) AskCoachSheet { ask = false }
+    if (ask) AskCoachSheet(prefill = askText, autoSend = askText.isNotEmpty()) { ask = false; askText = "" }
 }
 
 /** Lokalni saveti: najvazniji je velika kartica na vrhu, ostali su kratki redovi ispod. */
@@ -207,7 +216,8 @@ private fun LocalTips(tips: List<CoachTip>, onInfo: (CoachTip) -> Unit) {
 
 /** Poseban predlog: ista velika kartica kao Najvažnije; za lakšu nedelju i dugmad Hoću i Neću. */
 @Composable
-private fun SpecialTip(tip: CoachTip, onInfo: (CoachTip) -> Unit) {
+private fun SpecialTip(tip: CoachTip, onInfo: (CoachTip) -> Unit, onAsk: (String) -> Unit = {}) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Ds.s1)
             .border(1.dp, com.vukos.trening.ui.theme.Accent.copy(alpha = 0.3f), RoundedCornerShape(26.dp))
@@ -232,6 +242,27 @@ private fun SpecialTip(tip: CoachTip, onInfo: (CoachTip) -> Unit) {
                     .clickable { com.vukos.trening.data.NoteStore.answer(id, better = false) },
                 contentAlignment = Alignment.Center,
             ) { Text(tr("Još smeta", "Still bothers"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink) }
+        }
+        if (tip.id.startsWith("prog_")) Row(Modifier.padding(top = 16.dp, end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val easy = tip.id.startsWith("prog_easy:")
+            Box(
+                Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(com.vukos.trening.ui.theme.Accent)
+                    .clickable {
+                        scope.launch {
+                            if (easy) {
+                                val plan = TreningApp.instance.db.routines().get(tip.id.substringAfter(":"))?.name ?: ""
+                                com.vukos.trening.data.ProgressStore.markSeen(tip.id.substringAfter(":"))
+                                onAsk(tr("Poboljšaj plan $plan", "Improve my plan $plan"))
+                            } else com.vukos.trening.data.ProgressStore.apply(tip.id)
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) { Text(if (easy) tr("Pojačaj", "Step it up") else tr("Dodaj u plan", "Add to plan"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.ui.graphics.Color.White) }
+            Box(
+                Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(Ds.s2)
+                    .clickable { scope.launch { com.vukos.trening.data.ProgressStore.planOf(tip.id)?.let { com.vukos.trening.data.ProgressStore.markSeen(it) } } },
+                contentAlignment = Alignment.Center,
+            ) { Text(tr("Kasnije", "Later"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink) }
         }
         if (tip.id == "deload") Row(Modifier.padding(top = 16.dp, end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(

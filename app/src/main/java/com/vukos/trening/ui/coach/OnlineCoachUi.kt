@@ -471,6 +471,7 @@ fun NewPlanCard(plan: com.vukos.trening.data.NewPlan, modifier: Modifier = Modif
     val declined = remember(plan, CoachStore.version) { CoachStore.planDeclined(plan) }
     val avoided = remember(CoachStore.version) { CoachStore.avoided() }
     if (declined) return
+    if (plan.replaces.isNotEmpty()) { ImprovedPlanCard(plan, modifier); return }
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ds.s2).padding(14.dp)) {
         com.vukos.trening.ui.common.Kicker(tr("Nov plan", "New plan"), Ds.aText)
         Text(plan.name, Modifier.padding(top = 4.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ds.ink)
@@ -502,6 +503,70 @@ fun NewPlanCard(plan: com.vukos.trening.data.NewPlan, modifier: Modifier = Modif
             Pill(tr("Dodaj plan", "Add plan"), true, Modifier.weight(1f), enabled = plan.items.any { it.exerciseId !in avoided }) {
                 scope.launch { CoachStore.addPlan(plan, avoided) }
             }
+        }
+    }
+}
+
+/** "Poboljšaj plan" (dizajn 34): isti plan u tezoj verziji; uz svaku vezbu sta se menja. "Primeni na plan" menja postojeci plan. */
+@Composable
+private fun ImprovedPlanCard(plan: com.vukos.trening.data.NewPlan, modifier: Modifier) {
+    val scope = rememberCoroutineScope()
+    val db = TreningApp.instance.db
+    var names by remember(plan) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var old by remember(plan) { mutableStateOf<List<com.vukos.trening.data.RoutineExercise>>(emptyList()) }
+    LaunchedEffect(plan, CoachStore.version) {
+        old = db.routines().getExercises(plan.replaces)
+        names = (plan.items.flatMap { listOf(it.exerciseId, it.insteadOf) } + old.map { it.exerciseId }).filter { it.isNotEmpty() }.distinct()
+            .associateWith { db.exercises().get(it)?.name ?: "?" }
+    }
+    val applied = remember(plan, CoachStore.version) { CoachStore.appliedPlan(plan) != null }
+    val avoided = remember(CoachStore.version) { CoachStore.avoided() }
+    val before = remember(plan, applied, old) { if (applied) emptyList() else old }
+    fun target(sets: Int, a: Int?, b: Int?, kg: Double?): String {
+        val reps = when { a == null -> ""; b == null || b == a -> " × $a"; else -> " × " + tr("$a do $b", "$a to $b") }
+        val w = kg?.let { ", " + com.vukos.trening.data.WorkoutMath.fmtKg(it).let { v -> if (com.vukos.trening.i18n.Lang.en) v else v.replace('.', ',') } + " kg" } ?: ""
+        return "$sets$reps$w"
+    }
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ds.s2).padding(14.dp)) {
+        com.vukos.trening.ui.common.Kicker(tr("Teži plan", "Harder plan"), Ds.aText)
+        Text(plan.name, Modifier.padding(top = 4.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ds.ink)
+        plan.items.forEach { item ->
+            val prev = before.firstOrNull { it.exerciseId == item.exerciseId }
+            val now = target(item.sets, item.repsMin, item.repsMax, item.kg)
+            val was = when {
+                item.insteadOf.isNotEmpty() -> names[item.insteadOf] ?: ""
+                prev != null -> target(prev.targetSets, prev.repsMin, prev.repsMax, prev.targetKg).takeIf { it != now } ?: ""
+                else -> ""
+            }
+            val (label, on) = when (item.change) {
+                "more_reps" -> tr("Više ponavljanja", "More reps") to true
+                "more_weight" -> tr("Više kilaže", "More weight") to true
+                "more_sets" -> tr("Još jedan set", "One more set") to true
+                "harder" -> tr("Teža vežba", "Harder exercise") to true
+                "swapped" -> tr("Druga vežba", "Other exercise") to true
+                "new" -> tr("Nova vežba", "New exercise") to true
+                else -> tr("Isto", "Same") to false
+            }
+            Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                Text(names[item.exerciseId] ?: "", fontSize = 14.sp, color = if (item.exerciseId in avoided) Ds.faint else Ds.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        if (was.isNotEmpty() && !applied) Text(was, Modifier.padding(end = 6.dp).weight(1f, fill = false), fontSize = 13.sp, color = Ds.faint,
+                            textDecoration = TextDecoration.LineThrough, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(now, fontSize = 13.sp, color = Ds.sub, maxLines = 1)
+                    }
+                    Text(label, Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Accent.copy(alpha = 0.15f) else Ds.s3)
+                        .padding(horizontal = 8.dp, vertical = 3.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (on) Ds.aText else Ds.sub)
+                }
+            }
+        }
+        if (applied) Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Plan je promenjen", "The plan is changed"), Modifier.weight(1f), fontSize = 13.sp, color = Ds.sub)
+            Text(tr("Vrati", "Undo"), Modifier.clip(RoundedCornerShape(8.dp)).clickable { scope.launch { CoachStore.undoPlan(plan) } }.padding(4.dp),
+                fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
+        } else Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Pill(tr("Ostavi kako je", "Keep it"), false, Modifier.weight(1f)) { CoachStore.declinePlan(plan) }
+            Pill(tr("Primeni na plan", "Apply to plan"), true, Modifier.weight(1f)) { scope.launch { CoachStore.applyPlan(plan, avoided) } }
         }
     }
 }
@@ -595,7 +660,7 @@ private fun ScheduleCard(days: List<com.vukos.trening.data.ScheduleDay>, modifie
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
+fun AskCoachSheet(prefill: String = "", autoSend: Boolean = false, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var question by remember { mutableStateOf(prefill) }
     // Uvek se otvara nov razgovor; raniji razgovori se otvaraju prevlacenjem nagore.
@@ -632,6 +697,8 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
             }
         }
     }
+    // "Pojačaj" sa Coach ekrana: pitanje se salje odmah.
+    LaunchedEffect(Unit) { if (autoSend && prefill.isNotBlank()) send(prefill) }
     val scroll = rememberScrollState()
     val canShowHistory = qa.isEmpty() && history.isNotEmpty() && !busy
     // Raniji razgovori su ispod polja za pitanje. Prevlacenjem nagore prozor raste do vrha ekrana i postepeno ih otkriva;
