@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -633,7 +634,8 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
     var colH by remember { mutableStateOf(0f) }         // trenutna visina prozora
     var suggestH by remember { mutableStateOf(0f) }
     var opened by remember { mutableStateOf(false) }
-    fun room() = (maxH - (colH - reveal)).coerceAtLeast(0f)   // koliko prozor jos moze da poraste
+    var baseH by remember { mutableStateOf(0f) }        // visina prozora bez prostora za razgovore
+    fun room() = (maxH - baseH - reveal).coerceAtLeast(0f)   // koliko prozor jos moze da poraste
     fun expand() {
         if (opened) return
         opened = true
@@ -714,12 +716,24 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
             }
     }
     val density = androidx.compose.ui.platform.LocalDensity.current
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Ds.s2) {
-      androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-        maxH = constraints.maxHeight.toFloat()
+    // Prozor je uvek visok koliko ekran, a vidljivi deo (pozadina) raste odozdo. Tako sheet ne menja visinu dok se prevlaci,
+    // pa nema trzanja; prazan deo iznad je proziran i dodir na njega zatvara prozor.
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = Color.Transparent, tonalElevation = 0.dp,
+        dragHandle = null, shape = androidx.compose.ui.graphics.RectangleShape,
+        contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) }) {
+      androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding()) {
+        val handleH = with(density) { 48.dp.toPx() }
+        maxH = constraints.maxHeight.toFloat() - handleH
+        Box(Modifier.matchParentSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
+            scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
+        })
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(androidx.compose.material3.BottomSheetDefaults.ExpandedShape).background(Ds.s2)
+            .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}) {
+        Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) { androidx.compose.material3.BottomSheetDefaults.DragHandle() }
         // Pocetni ekran: predlozi, polje za pitanje, a ispod njih raniji razgovori (prevlacenjem nagore).
         // U razgovoru je polje za pitanje uvek na dnu, iznad tastature; poruke se skroluju iznad njega.
-        Column(Modifier.fillMaxWidth().onSizeChanged { colH = it.height.toFloat() }.imePadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
+        Column(Modifier.fillMaxWidth().onSizeChanged { colH = it.height.toFloat(); baseH = colH - reveal }.then(Modifier.navigationBarsPadding()).imePadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
         Column(Modifier.weight(1f, fill = false).nestedScroll(pull).verticalScroll(scroll).padding(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -788,6 +802,7 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
             // AI napomena je poslednja, na dnu.
             if (qa.any { it.second != null }) Text(AI_NOTE, Modifier.fillMaxWidth().padding(top = 8.dp), fontSize = 12.sp, color = Ds.faint,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
         }
       }
     }
