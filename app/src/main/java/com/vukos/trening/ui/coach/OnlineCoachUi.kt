@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -525,18 +528,33 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
             }
         }
     }
-    var showHistory by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
     val canShowHistory = qa.isEmpty() && history.isNotEmpty() && !busy
-    // Na pocetnom ekranu prevlacenje nagore otvara ranije razgovore, a nadole ih sakriva.
-    val pull = remember(canShowHistory) {
+    // Raniji razgovori su ispod polja za pitanje: prozor raste koliko se prevuce nagore i otkriva ih postepeno.
+    var reveal by remember { mutableStateOf(0f) }      // koliko piksela razgovora se vidi
+    var historyHeight by remember { mutableStateOf(0f) }
+    fun settle(up: Boolean) = scope.launch {
+        androidx.compose.animation.core.animate(reveal, if (up) historyHeight else 0f) { v, _ -> reveal = v }
+    }
+    val pull = remember(canShowHistory, historyHeight) {
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                if (!canShowHistory || available.y >= 0f || reveal >= historyHeight) return androidx.compose.ui.geometry.Offset.Zero
+                // Prozor je stigao do vrha ekrana: ostatak razgovora se samo skroluje.
+                if (scroll.maxValue > 0) { reveal = historyHeight; return androidx.compose.ui.geometry.Offset.Zero }
+                reveal = (reveal - available.y).coerceAtMost(historyHeight)
+                return available
+            }
             override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset,
                                       source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-                if (!canShowHistory) return androidx.compose.ui.geometry.Offset.Zero
-                if (available.y < -6f && !showHistory) { showHistory = true; return available }
-                if (available.y > 6f && showHistory) { showHistory = false; return available }
-                return if (showHistory && available.y > 0f) available else androidx.compose.ui.geometry.Offset.Zero
+                if (!canShowHistory || available.y <= 0f || reveal <= 0f) return androidx.compose.ui.geometry.Offset.Zero
+                reveal = (reveal - available.y).coerceAtLeast(0f)
+                return available
+            }
+            override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                if (!canShowHistory || reveal <= 0f || reveal >= historyHeight) return androidx.compose.ui.unit.Velocity.Zero
+                settle(if (available.y < -300f) true else if (available.y > 300f) false else reveal > historyHeight / 3)
+                return available
             }
         }
     }
@@ -564,7 +582,7 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
                 Text(tr("Pitaj Coach", "Ask Coach"),
                     Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ds.ink)
                 if (qa.isNotEmpty() && !busy) Text(tr("Nov razgovor", "New chat"),
-                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { qa.clear(); error = null; convId = null; showHistory = false }.padding(4.dp),
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { qa.clear(); error = null; convId = null; reveal = 0f }.padding(4.dp),
                     fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
             }
             qa.forEachIndexed { i, (q, a) ->
@@ -605,16 +623,22 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
             }
             error?.let { Text(it, fontSize = 14.sp, color = Ds.danger) }
             if (qa.isEmpty()) input()
-            if (canShowHistory && !showHistory) Text(tr("Prevuci nagore za ranije razgovore", "Swipe up for earlier chats"), Modifier.fillMaxWidth(),
-                fontSize = 13.sp, color = Ds.faint, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            if (showHistory && canShowHistory) {
-                Text(tr("Raniji razgovori", "Earlier chats"), Modifier.padding(start = 16.dp, top = 8.dp), fontSize = 13.sp, color = Ds.sub)
-                Group {
-                    history.forEachIndexed { i, c ->
-                        val day = java.time.Instant.ofEpochMilli(c.updated).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-                        val date = day.format(java.time.format.DateTimeFormatter.ofPattern(if (com.vukos.trening.i18n.Lang.en) "MMM d" else "d. MMM",
-                            if (com.vukos.trening.i18n.Lang.en) java.util.Locale.ENGLISH else java.util.Locale.forLanguageTag("sr-Latn")))
-                        Row2(c.title, divider = i < history.lastIndex, onClick = { open(c); showHistory = false }) { Text(date, fontSize = 14.sp, color = Ds.sub) }
+            if (canShowHistory) {
+                if (reveal < 1f) Text(tr("Prevuci nagore za ranije razgovore", "Swipe up for earlier chats"), Modifier.fillMaxWidth(),
+                    fontSize = 13.sp, color = Ds.faint, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                Box(Modifier.fillMaxWidth().height(with(density) { reveal.toDp() }).clipToBounds()) {
+                    Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).onSizeChanged { historyHeight = it.height.toFloat() },
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(tr("Raniji razgovori", "Earlier chats"), Modifier.padding(start = 16.dp, top = 4.dp), fontSize = 13.sp, color = Ds.sub)
+                        Group {
+                            history.forEachIndexed { i, c ->
+                                val day = java.time.Instant.ofEpochMilli(c.updated).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                                val date = day.format(java.time.format.DateTimeFormatter.ofPattern(if (com.vukos.trening.i18n.Lang.en) "MMM d" else "d. MMM",
+                                    if (com.vukos.trening.i18n.Lang.en) java.util.Locale.ENGLISH else java.util.Locale.forLanguageTag("sr-Latn")))
+                                Row2(c.title, divider = i < history.lastIndex, onClick = { open(c); reveal = 0f }) { Text(date, fontSize = 14.sp, color = Ds.sub) }
+                            }
+                        }
                     }
                 }
             }
