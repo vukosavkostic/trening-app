@@ -236,7 +236,7 @@ object CoachAi {
                 .put("sessions", JSONArray(sessions.takeLast(6).map { s ->
                     JSONObject().put("date", s.date.toString()).put("sets", s.sets.joinToString(" ") { st ->
                         (if (ex.trackType == TrackType.WEIGHT) "${WorkoutMath.fmtKg(st.weightKg)}x" else "") + "${st.reps ?: 0}" +
-                            (if (st.setType == SetType.FAILURE) "F" else "") + (st.restSec?.let { r -> "/r$r" } ?: "")
+                            (if (st.setType == SetType.FAILURE) "F" else "") + (st.rir?.let { r -> "@rir$r" } ?: "") + (st.restSec?.let { r -> "/r$r" } ?: "")
                     })
                 })))
         }
@@ -320,7 +320,7 @@ object CoachAi {
                                 (if (st.setType == SetType.WARMUP) "W" else "") +
                                     (if (ex?.trackType != TrackType.REPS && ex?.trackType != TrackType.TIME) "${WorkoutMath.fmtKg(st.weightKg)}x" else "") + "${st.reps ?: 0}" +
                                     (if (st.setType == SetType.FAILURE) "F" else "") + (if (st.setType == SetType.DROP) "D" else "") +
-                                    (st.restSec?.let { r -> "/r$r" } ?: "")
+                                    (st.rir?.let { r -> "@rir$r" } ?: "") + (st.restSec?.let { r -> "/r$r" } ?: "")
                             })
                         }))
             }))
@@ -349,7 +349,7 @@ object CoachAi {
         current?.let { (w, ss) ->
             root.put("current_workout", JSONObject().put("plan", w.name).put("sets", JSONArray(ss.filter { WorkoutMath.isWorking(it) && it.reps != null }.map { s ->
                 JSONObject().put("exercise_id", s.exerciseId).put("exercise", exercises[s.exerciseId]?.name ?: "?").put("set", s.setIndex)
-                    .put("kg", s.weightKg ?: JSONObject.NULL).put("reps", s.reps).put("type", s.setType).put("rest_s", s.restSec ?: JSONObject.NULL)
+                    .put("kg", s.weightKg ?: JSONObject.NULL).put("reps", s.reps).put("type", s.setType).put("rest_s", s.restSec ?: JSONObject.NULL).put("rir", s.rir ?: JSONObject.NULL)
             })))
         }
         val first = dates.minOrNull()
@@ -378,7 +378,8 @@ How to give advice:
 - Food tips only if the facts include protein or calories. "food" lists every meal and supplement of the last $FOOD_DAYS days; use it for what the user eats and takes, not to invent totals.
 - "note" fields are the user's own notes on workouts, exercises, plan items and weigh-ins (for example pain, form or how a set felt). Take them into account.
 - Read each note for what it says. Do not turn a note into something it does not say: "inflammation" is not "pain", "tight" is not "injured".
-- In "workouts", each set is written as kg x reps, W for warm-up, F for failure, D for drop set and /r with the rest in seconds before the set.
+- In "workouts", each set is written as kg x reps, W for warm-up, F for failure, D for drop set, @rir with the reps the user said were left in reserve (3 means 3 or more) and /r with the rest in seconds before the set.
+- Reps in reserve: 0 to 3 is close enough to failure for growth. When every set of an exercise has 3 or more in reserve, suggest a heavier weight. When most sets have 0 and reps drop between sets, suggest a longer rest or one set less.
 - "body_weight" is every weigh-in. "steps" are daily steps from the phone; use them for daily activity, recovery and fat loss.
 - Plain style: no arrows, no bullet characters, no middle dots, no emoji, no markdown.
 

@@ -28,8 +28,15 @@ object WorkoutMath {
         val top = target?.repsMax ?: target?.repsMin ?: return null
         val working = previous.filter { it.setType != SetType.WARMUP && !it.deleted }
         if (working.isEmpty()) return null
-        if (working.any { (it.reps ?: 0) < top || (it.weightKg ?: 0.0) <= 0.0 }) return null
+        if (working.any { (it.weightKg ?: 0.0) <= 0.0 }) return null
+        if (working.any { (it.reps ?: 0) < top } && !easy(working, target)) return null
         return working.maxOf { it.weightKg!! } + PROGRESSION_STEP_KG
+    }
+
+    /** Svi setovi su imali bar 3 ponavljanja u rezervi i bar donju granicu ponavljanja: tezina je laka. */
+    fun easy(working: List<WorkoutSet>, target: RoutineExercise?): Boolean {
+        val min = target?.repsMin ?: target?.repsMax ?: 1
+        return working.isNotEmpty() && working.all { (it.rir ?: -1) >= 3 && (it.reps ?: 0) >= min }
     }
 
     /**

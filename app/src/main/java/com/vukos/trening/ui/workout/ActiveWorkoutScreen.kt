@@ -557,6 +557,8 @@ private fun SetTable(
         shown.associate { s -> s.id to (SetType.short(s.setType)?.takeIf { s.setType == SetType.WARMUP } ?: "${++n}") }
     }
     val firstOpen = shown.firstOrNull { !it.done }?.id
+    // Set za koji se pita koliko je ponavljanja ostalo u rezervi (posle stikliranja).
+    var rirFor by remember { mutableStateOf<String?>(null) }
     val n = shown.size
     var dragIdx by remember { mutableIntStateOf(-1) }
     var dragDy by remember { mutableFloatStateOf(0f) }
@@ -607,12 +609,19 @@ private fun SetTable(
                     )
                 }
                 SetRow(
-                    s, labels[s.id] ?: "${s.setIndex}", s.id == firstOpen, previous, target, shown, track, onUpdate, onDelete, onChecked,
+                    s, labels[s.id] ?: "${s.setIndex}", s.id == firstOpen, previous, target, shown, track, onUpdate, onDelete,
+                    { done ->
+                        rirFor = if (track != com.vukos.trening.data.TrackType.TIME && done.setType != SetType.WARMUP) done.id else null
+                        onChecked(done)
+                    },
                     modifier = rowMod, handle = handle,
                     onMoveUp = if (i > 0) ({ move(i, i - 1) }) else null,
                     onMoveDown = if (i < n - 1) ({ move(i, i + 1) }) else null,
                 )
             }
+        }
+        shown.firstOrNull { it.id == rirFor && it.done }?.let { s ->
+            RirAsk(s.rir) { v -> onUpdate(s.copy(rir = v)); rirFor = null }
         }
         Text(tr("+ Dodaj set", "+ Add set"), Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onAddSet).padding(12.dp),
             fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
@@ -684,10 +693,15 @@ private fun SetRow(
                     onClick = { typeMenu = false; onDelete(set) })
             }
         }
-        Text(
-            prev?.let { if (withKg) "${WorkoutMath.fmtKg(it.weightKg)} × ${it.reps ?: "-"}" else "${it.reps ?: "-"}$unit" } ?: "—",
-            Modifier.weight(1f), fontSize = 15.sp, color = Ds.faint, maxLines = 1,
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                prev?.let { if (withKg) "${WorkoutMath.fmtKg(it.weightKg)} × ${it.reps ?: "-"}" else "${it.reps ?: "-"}$unit" } ?: "—",
+                fontSize = 15.sp, color = Ds.faint, maxLines = 1,
+            )
+            if (set.done) set.rir?.let { r ->
+                Text(tr("${rirLabel(r)} u rezervi", "${rirLabel(r)} in reserve"), fontSize = 12.sp, color = Ds.sub, maxLines = 1)
+            }
+        }
       }
         if (withKg) NumField(kg, WorkoutMath.fmtKg(hintKg), true, ink, Modifier.width(ColKg), next = true) {
             kg = it; onUpdate(set.copy(weightKg = WorkoutMath.parseKg(it), reps = WorkoutMath.parseReps(reps)))
@@ -716,6 +730,31 @@ private fun SetRow(
                     },
                 contentAlignment = Alignment.Center,
             ) { if (set.done) Icon(Icons.Filled.Check, tr("Urađeno", "Done"), Modifier.size(16.dp), tint = Color.White) }
+        }
+    }
+}
+
+/** "0", "1", "2", "3+". */
+private fun rirLabel(r: Int) = if (r >= 3) "3+" else "$r"
+
+/** Posle stikliranog seta: koliko je jos ponavljanja moglo (RIR). Dodir sacuva i sakrije pitanje. */
+@Composable
+private fun RirAsk(current: Int?, onPick: (Int) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(16.dp)).background(Ds.s1).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(tr("Koliko si još mogao?", "How many more could you do?"), fontSize = 14.sp, color = Ds.sub)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            (0..3).forEach { v ->
+                val on = current == v
+                Box(
+                    Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(20.dp))
+                        .background(if (on) Accent else Ds.s2)
+                        .clickable { onPick(v) },
+                    contentAlignment = Alignment.Center,
+                ) { Text(rirLabel(v), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else Ds.ink) }
+            }
         }
     }
 }

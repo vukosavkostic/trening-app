@@ -299,9 +299,20 @@ object Coach {
     private fun progression(ex: Exercise, sets: List<WorkoutSet>, target: RoutineExercise?): CoachTip? {
         if (ex.trackType != TrackType.WEIGHT) return null
         val top = target?.repsMax ?: target?.repsMin ?: 12
-        if (sets.isEmpty() || sets.any { (it.reps ?: 0) < top || (it.weightKg ?: 0.0) <= 0.0 }) return null
+        if (sets.isEmpty() || sets.any { (it.weightKg ?: 0.0) <= 0.0 }) return null
+        val allTop = sets.none { (it.reps ?: 0) < top }
+        val easy = !allTop && WorkoutMath.easy(sets, target)
+        if (!allTop && !easy) return null
         val kg = sets.maxOf { it.weightKg!! }
         val next = kg + WorkoutMath.PROGRESSION_STEP_KG
+        if (easy) return CoachTip(
+            "progress_${ex.id}", ex.name,
+            tr("Sledeći put ${kgText(next)} kg. U svim setovima ti je ostalo bar 3 ponavljanja u rezervi.",
+                "Next time ${kgText(next)} kg. You had at least 3 reps in reserve in every set."),
+            tr("Kad posle svakog seta ostane 3 ili više ponavljanja u rezervi, težina je preniska za rast. Mišić najviše dobija od setova koji se završe 0 do 3 ponavljanja pre otkaza.",
+                "When 3 or more reps are left in reserve after every set, the weight is too light for growth. Muscles gain most from sets that end 0 to 3 reps before failure."),
+            "Refalo i sar. 2023, Sports Medicine (meta-analiza o blizini otkaza); Helms i sar. 2016, Strength and Conditioning Journal (RIR skala)",
+        )
         return CoachTip(
             "progress_${ex.id}", ex.name,
             tr("Sledeći put ${kgText(next)} kg. Uradio si $top ponavljanja u svim setovima na ${kgText(kg)} kg.",
