@@ -375,6 +375,9 @@ private fun PlanList(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Filled.DragIndicator, null, Modifier.size(16.dp), tint = Ds.faint)
+                    // Broj je mesto u rotaciji (1 je prvi trening).
+                    Box(Modifier.padding(start = 10.dp).size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Ds.s3),
+                        contentAlignment = Alignment.Center) { Text("${i + 1}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ds.ink) }
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(r.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

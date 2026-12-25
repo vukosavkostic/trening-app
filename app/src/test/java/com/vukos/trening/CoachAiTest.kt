@@ -142,6 +142,17 @@ class CoachAiTest {
         assertTrue("Changing a plan from the chat" in CoachAi.askPrompt(s, "zameni"))
     }
 
+    @Test fun newOrderMustContainEveryActivePlanOnce() {
+        fun o(vararg ids: String) = JSONObject().put("apply", true).put("plan_ids", org.json.JSONArray(ids.toList()))
+        val cur = listOf("a", "b", "c")
+        assertEquals(listOf("a", "c", "b"), CoachAi.validReorder(o("a", "c", "b"), cur))
+        assertNull(CoachAi.validReorder(o("a", "b", "c"), cur))   // isti redosled
+        assertNull(CoachAi.validReorder(o("a", "c"), cur))        // fali plan
+        assertNull(CoachAi.validReorder(o("a", "c", "x"), cur))   // nepoznat plan
+        assertNull(CoachAi.validReorder(o("a", "a", "b"), cur))
+        assertNull(CoachAi.validReorder(JSONObject().put("apply", false).put("plan_ids", org.json.JSONArray(listOf("c", "b", "a"))), cur))
+    }
+
     @Test fun severalPlansAndSuggestedWeek() {
         val row = Exercise(id = "row", name = "Barbell row", primaryMuscle = "middle back", equipment = "barbell")
         val s = CoachAi.summary(today, workouts, sets, ex, listOf(routine), listOf(item), emptyList(), emptyList(), "muscle", 3, emptyList(),

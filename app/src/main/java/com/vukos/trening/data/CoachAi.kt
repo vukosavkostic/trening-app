@@ -43,6 +43,8 @@ data class AiAnswer(
     val title: String = "",
     /** Predlog rasporeda po danima (ponedeljak do nedelja); prazan plan je odmor. Samo predlog, korisnik bira sam. */
     val schedule: List<ScheduleDay> = emptyList(),
+    /** Nov redosled aktivnih planova (id-jevi, prvi je ponedeljak), ili null. Menja se tek kad korisnik primeni. */
+    val reorder: List<String>? = null,
 ) {
     val newPlan: NewPlan? get() = newPlans.firstOrNull()
 }
@@ -77,6 +79,8 @@ data class CoachSummary(
     val avoidIds: Set<String> = emptySet(),
     /** Nazivi aktivnih planova (za predlog rasporeda). */
     val planNames: Set<String> = emptySet(),
+    /** Id-jevi aktivnih planova u sadasnjem redosledu (za nov redosled). */
+    val planIds: List<String> = emptyList(),
 )
 
 /**
@@ -352,7 +356,7 @@ object CoachAi {
         return CoachSummary(
             json = root.toString(), facts = facts, planItems = items.associateBy { it.id }, weekSets = week7,
             catalogIds = catalog.filter { !it.deleted }.map { it.id }.toSet(),
-            workouts = finished.size, sets = sets.size, checkIns = bw.size, stepDays = steps.size, avoidIds = avoid, planNames = active.map { it.name }.toSet(),
+            workouts = finished.size, sets = sets.size, checkIns = bw.size, stepDays = steps.size, avoidIds = avoid, planNames = active.map { it.name }.toSet(), planIds = active.map { it.id },
             foodDays = food.filter { !it.deleted && !LocalDate.ofEpochDay(it.epochDay).isBefore(from) }.map { it.epochDay }.distinct().size,
             historyDays = first?.let { ChronoUnit.DAYS.between(it, today).toInt() + 1 } ?: 0,
         )
@@ -458,13 +462,14 @@ If there is not enough data for useful advice, set enough_data to false, explain
     val DAYS = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
     private val SCHEDULE = mapOf("type" to "array", "items" to obj(mapOf("day" to mapOf("type" to "string", "enum" to DAYS), "plan" to STR)))
     const val MAX_PLANS = 8
+    private val REORDER = obj(mapOf("apply" to mapOf("type" to "boolean"), "plan_ids" to mapOf("type" to "array", "items" to STR)))
 
     private val ASK_USER = obj(mapOf(
         "ask" to mapOf("type" to "boolean"), "question" to STR, "options" to mapOf("type" to "array", "items" to STR), "remember" to mapOf("type" to "boolean"),
     ))
 
     val ASK_SCHEMA: Map<String, Any> = obj(mapOf("answer" to STR, "fact_ids" to FACT_IDS, "source_ids" to SOURCE_IDS, "other_sources" to OTHER,
-        "change" to CHANGE, "new_plans" to NEW_PLANS, "schedule" to SCHEDULE, "ask_user" to ASK_USER, "title" to STR))
+        "change" to CHANGE, "new_plans" to NEW_PLANS, "schedule" to SCHEDULE, "reorder" to REORDER, "ask_user" to ASK_USER, "title" to STR))
 
     fun weeklyPrompt(s: CoachSummary) = "Weekly review. Give the most useful tips for the coming week.\n\n${s.json}"
 
@@ -516,6 +521,13 @@ before the same muscles again, keep the split order (push, pull, legs) and put r
 Push 2, Pull 2, Legs 2 for six plans, or rest on Sunday. Say in answer that the days are a suggestion and the user can arrange them as they like.
 Otherwise schedule is empty.
 
+Order of the active plans (reorder): the user trains the active plans in rotation order, and counts position 1 as Monday, 2 as Tuesday and so on.
+If the user asks about the order of the plans, or asks how to arrange the plans they already have, check it: the same muscles should get at least
+48 hours between workouts, the split order should be kept (push, pull, legs), and heavy days for the same area should not follow each other.
+If a better order exists, set reorder.apply to true and give plan_ids: every plan_id from "plans", each once, in the new order. Say in answer
+what was wrong and what the new order fixes, in one or two sentences. If the order is already good, say so, apply false and an empty list.
+Never put new_plans in reorder. The app changes the order only when the user taps Apply.
+
 Changing a plan from the chat: if the user asks to replace, remove or add an exercise in a plan you proposed earlier in the chat
 (the "Plan" lines of a Coach message), fill new_plans with only that same plan, the same name and the same other exercises, sets and reps,
 and change only what the user asked. A replacement trains the same muscle, comes from exercise_catalog, is not in avoid_exercises and is not
@@ -526,7 +538,7 @@ Asking the user (ask_user): if one missing fact would change your answer a lot, 
 from a note of the last 4 weeks has passed, which movement hurts when an injury is vague, or where the user trains when the equipment is unclear.
 Ask only if the answer is not already in user_answers, injuries, the chat or the data, and at most one question. Set ask true, a short question,
 2 or 3 short options (the user can also write their own answer), and remember true if the answer stays true later (equipment, an injury, whether a pain passed),
-false if it is only for this request. When you ask, answer is one short sentence on why you ask (it is shown under the question, so do not repeat the question), new_plans and schedule are empty and change.apply is false.
+false if it is only for this request. When you ask, answer is one short sentence on why you ask (it is shown under the question, so do not repeat the question), new_plans and schedule are empty, change.apply and reorder.apply are false.
 Otherwise set ask false, an empty question, no options and remember false.
 
 title: a title for this conversation in 2 to 5 words, in the user's language, about what the user wants (for example "Leg workout with a weak shoulder").
@@ -611,7 +623,16 @@ ${s.json}
         val ask = askUser(o.optJSONObject("ask_user"))
         return AiAnswer(cleanText(o.optString("answer")), facts(o, s), if (ask != null) null else validChange(o.optJSONObject("change"), s, exercises, lastKg),
             if (ask != null) emptyList() else validNewPlans(o, s), sources(o), ask, cleanText(o.optString("title")).take(50))
-            .let { a -> a.copy(schedule = if (ask != null) emptyList() else validSchedule(o.optJSONArray("schedule"), a.newPlans.map { it.name }.toSet() + s.planNames)) }
+            .let { a -> a.copy(schedule = if (ask != null) emptyList() else validSchedule(o.optJSONArray("schedule"), a.newPlans.map { it.name }.toSet() + s.planNames),
+                reorder = if (ask != null) null else validReorder(o.optJSONObject("reorder"), s.planIds)) }
+    }
+
+    /** Nov redosled prolazi samo ako sadrzi svaki aktivni plan tacno jednom i razlikuje se od sadasnjeg. */
+    fun validReorder(o: JSONObject?, current: List<String>): List<String>? {
+        if (o == null || !o.optBoolean("apply")) return null
+        val arr = o.optJSONArray("plan_ids") ?: return null
+        val ids = (0 until arr.length()).map { arr.optString(it) }
+        return ids.takeIf { it.size == current.size && it.toSet() == current.toSet() && it != current }
     }
 
     /** Planovi iz odgovora (new_plans; stariji odgovori imaju jedan new_plan). Najvise [MAX_PLANS], razlicitih naziva. */

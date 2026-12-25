@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.collectAsState
 import com.vukos.trening.data.AskUser
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.filled.Close
@@ -523,6 +524,46 @@ private fun AskUserCard(why: String, ask: AskUser, active: Boolean, replying: Bo
     }
 }
 
+/** Nov redosled planova (dizajn 16 i 17): dan, mesto i plan; pomereni planovi su oznaceni. Menja se tek na Primeni. */
+@Composable
+private fun ReorderCard(ids: List<String>, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    val routines by remember { TreningApp.instance.db.routines().observeAll() }.collectAsState(emptyList())
+    val applied = remember(ids, CoachStore.version) { CoachStore.orderApplied(ids) }
+    val declined = remember(ids, CoachStore.version) { CoachStore.orderDeclined(ids) }
+    if (declined) return
+    val byId = routines.associateBy { it.id }
+    // Pre primene se poredi sa sadasnjim redosledom, posle sa onim pre promene.
+    val old = applied ?: routines.map { it.id }
+    val days = if (com.vukos.trening.i18n.Lang.en) listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun") else listOf("Pon", "Uto", "Sre", "Čet", "Pet", "Sub", "Ned")
+    val shown = ids.filter { it in byId }
+    if (shown.isEmpty()) return
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ds.s2).padding(14.dp)) {
+        com.vukos.trening.ui.common.Kicker(tr("Nov redosled", "New order"), Ds.aText)
+        shown.forEachIndexed { i, id ->
+            val was = old.indexOf(id)
+            val moved = was >= 0 && was != i
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(days.getOrElse(i) { "" }, Modifier.width(34.dp), fontSize = 13.sp, color = Ds.sub)
+                Box(Modifier.size(22.dp).clip(CircleShape).background(if (moved) Ds.aSoft else Ds.s3), contentAlignment = Alignment.Center) {
+                    Text("${i + 1}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (moved) Ds.aText else Ds.ink)
+                }
+                Text(byId.getValue(id).name, Modifier.weight(1f, fill = false), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (moved && applied == null) Text(tr("bio ${was + 1}.", "was ${was + 1}"), fontSize = 12.sp, color = Ds.sub)
+            }
+        }
+        if (applied != null) Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Redosled promenjen u Moji planovi", "Order changed in My plans"), Modifier.weight(1f), fontSize = 13.sp, color = Ds.sub)
+            Text(tr("Vrati", "Undo"), Modifier.clip(RoundedCornerShape(8.dp)).clickable { scope.launch { CoachStore.undoOrder(ids) } }.padding(4.dp),
+                fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
+        } else Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Pill(tr("Odbij", "Decline"), false, Modifier.weight(1f)) { CoachStore.declineOrder(ids) }
+            Pill(tr("Primeni redosled", "Apply order"), true, Modifier.weight(1f)) { scope.launch { CoachStore.applyOrder(ids) } }
+        }
+    }
+}
+
 /** Predlog nedelje: koji plan kog dana, ostalo je odmor. Samo predlog, korisnik bira dane sam. */
 @Composable
 private fun ScheduleCard(days: List<com.vukos.trening.data.ScheduleDay>, modifier: Modifier = Modifier) {
@@ -708,6 +749,7 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
                     a.change?.let { PlanChangeCard(it, Modifier.padding(top = 10.dp)) }
                     a.newPlans.forEach { NewPlanCard(it, Modifier.padding(top = 10.dp)) }
                     if (a.schedule.isNotEmpty()) ScheduleCard(a.schedule, Modifier.padding(top = 10.dp))
+                    a.reorder?.let { ReorderCard(it, Modifier.padding(top = 10.dp)) }
                     if (a.sources.isNotEmpty()) Text(tr("Izvori: ", "Sources: ") + a.sources.joinToString("; "),
                         Modifier.padding(top = 10.dp), fontSize = 12.sp, lineHeight = 17.sp, color = Ds.sub)
                 }

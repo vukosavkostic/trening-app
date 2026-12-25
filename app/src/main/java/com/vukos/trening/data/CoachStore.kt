@@ -175,6 +175,7 @@ object CoachStore {
     fun chatText(a: AiAnswer): String = buildString {
         append(a.askUser?.question ?: a.answer)
         a.newPlans.forEach { p -> append("\nPlan \"${p.name}\": " + p.items.joinToString("; ") { "${it.exerciseId} ${it.sets}x${it.repsMin}-${it.repsMax}" }) }
+        a.reorder?.let { r -> append("\nNew order: " + r.joinToString(", ")) }
         if (a.schedule.isNotEmpty()) append("\nWeek: " + a.schedule.joinToString("; ") { "${CoachAi.DAYS[it.day]} ${it.plan.ifEmpty { "rest" }}" })
         a.change?.let { c -> append("\nChange: ${c.routineExerciseId} ${c.sets}x${c.repsMin}-${c.repsMax}") }
     }
@@ -327,6 +328,7 @@ object CoachStore {
         .put("plans", JSONArray(a.newPlans.map { p -> JSONObject().put("name", p.name).put("items", JSONArray(p.items.map {
             JSONObject().put("ex", it.exerciseId).put("sets", it.sets).put("min", it.repsMin).put("max", it.repsMax) })) }))
         .put("schedule", JSONArray(a.schedule.map { JSONObject().put("day", it.day).put("plan", it.plan) }))
+        .put("reorder", a.reorder?.let { JSONArray(it) } ?: JSONObject.NULL)
         .put("sources", JSONArray(a.sources))
         .put("ask", a.askUser?.let { JSONObject().put("q", it.question).put("options", JSONArray(it.options)).put("remember", it.remember) } ?: JSONObject.NULL)
         .toString()
@@ -342,6 +344,7 @@ object CoachStore {
                 NewPlanItem(i.getString("ex"), i.getInt("sets"), i.getInt("min"), i.getInt("max")) } } }) },
             o.optJSONArray("sources")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
             o.optJSONObject("ask")?.let { q -> AskUser(q.getString("q"), q.getJSONArray("options").let { a -> (0 until a.length()).map { a.getString(it) } }, q.optBoolean("remember")) },
+            reorder = o.optJSONArray("reorder")?.let { a -> (0 until a.length()).map { a.getString(it) } },
             schedule = o.optJSONArray("schedule")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { d -> ScheduleDay(d.getInt("day"), d.getString("plan")) } } }.orEmpty(),
         )
     }.getOrNull()
@@ -409,6 +412,35 @@ object CoachStore {
         prefs.edit().putString(planKey(p), r.id).apply()
         bump()
         return r.id
+    }
+
+    /* ---------- Nov redosled planova ---------- */
+
+    private fun orderKey(ids: List<String>) = "order_" + ids.joinToString(",").hashCode()
+    /** Prethodni redosled ako je ovaj predlog primenjen (za Vrati), ili null. */
+    fun orderApplied(ids: List<String>): List<String>? = prefs.getString(orderKey(ids), null)?.takeIf { it != "declined" }?.split(",")
+    fun orderDeclined(ids: List<String>) = prefs.getString(orderKey(ids), null) == "declined"
+    fun declineOrder(ids: List<String>) { prefs.edit().putString(orderKey(ids), "declined").apply(); bump() }
+
+    /** Postavlja redosled planova (rotaciju); planovi kojih nema u predlogu idu na kraj, istim redom. */
+    private suspend fun setOrder(ids: List<String>) {
+        val all = db.routines().observeAll().first()
+        val ordered = ids.mapNotNull { id -> all.firstOrNull { it.id == id } } + all.filter { it.id !in ids }
+        val now = System.currentTimeMillis()
+        ordered.forEachIndexed { i, r -> if (r.sortOrder != i) db.routines().upsert(r.copy(sortOrder = i, updatedAt = now, dirty = true)) }
+    }
+
+    suspend fun applyOrder(ids: List<String>) {
+        val before = db.routines().observeAll().first().map { it.id }
+        setOrder(ids)
+        prefs.edit().putString(orderKey(ids), before.joinToString(",")).apply()
+        bump()
+    }
+
+    suspend fun undoOrder(ids: List<String>) {
+        orderApplied(ids)?.let { setOrder(it) }
+        prefs.edit().remove(orderKey(ids)).apply()
+        bump()
     }
 
     /** Uklanja plan dodat iz predloga. */
