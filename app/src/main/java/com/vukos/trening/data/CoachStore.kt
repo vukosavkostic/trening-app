@@ -175,7 +175,8 @@ object CoachStore {
     /** Odgovor coacha kako ga coach vidi u nastavku razgovora: tekst i plan ili izmena koju je predlozio. */
     fun chatText(a: AiAnswer): String = buildString {
         append(a.askUser?.question ?: a.answer)
-        a.newPlans.forEach { p -> append("\nPlan \"${p.name}\": " + p.items.joinToString("; ") { "${it.exerciseId} ${it.sets}x${it.repsMin}-${it.repsMax}" }) }
+        a.newPlans.forEach { p -> append("\nPlan \"${p.name}\"" + (if (p.replaces.isNotEmpty()) " (replaces ${p.replaces})" else "") + ": " +
+            p.items.joinToString("; ") { "${it.exerciseId} ${it.sets}x${it.repsMin}-${it.repsMax}" + (it.kg?.let { k -> " ${k}kg" } ?: "") + (if (it.change.isNotEmpty()) " ${it.change}" else "") }) }
         a.reorder?.let { r -> append("\nNew order: " + r.joinToString(", ")) }
         if (a.schedule.isNotEmpty()) append("\nWeek: " + a.schedule.joinToString("; ") { "${CoachAi.DAYS[it.day]} ${it.plan.ifEmpty { "rest" }}" })
         a.change?.let { c -> append("\nChange: ${c.routineExerciseId} ${c.sets}x${c.repsMin}-${c.repsMax}") }
@@ -326,8 +327,9 @@ object CoachStore {
     fun answerJson(a: AiAnswer): String = JSONObject().put("answer", a.answer)
         .put("facts", JSONArray(a.facts.map { JSONObject().put("id", it.id).put("label", it.label).put("value", it.value) }))
         .put("change", changeJson(a.change) ?: JSONObject.NULL)
-        .put("plans", JSONArray(a.newPlans.map { p -> JSONObject().put("name", p.name).put("items", JSONArray(p.items.map {
-            JSONObject().put("ex", it.exerciseId).put("sets", it.sets).put("min", it.repsMin).put("max", it.repsMax) })) }))
+        .put("plans", JSONArray(a.newPlans.map { p -> JSONObject().put("name", p.name).put("replaces", p.replaces).put("items", JSONArray(p.items.map {
+            JSONObject().put("ex", it.exerciseId).put("sets", it.sets).put("min", it.repsMin).put("max", it.repsMax)
+                .put("kg", it.kg ?: JSONObject.NULL).put("change", it.change).put("instead", it.insteadOf) })) }))
         .put("schedule", JSONArray(a.schedule.map { JSONObject().put("day", it.day).put("plan", it.plan) }))
         .put("reorder", a.reorder?.let { JSONArray(it) } ?: JSONObject.NULL)
         .put("sources", JSONArray(a.sources))
@@ -342,7 +344,9 @@ object CoachStore {
             changeOf(o.optJSONObject("change")),
             (o.optJSONArray("plans")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: listOfNotNull(o.optJSONObject("plan"))).map { p ->
                 NewPlan(p.getString("name"), p.getJSONArray("items").let { a -> (0 until a.length()).map { a.getJSONObject(it).let { i ->
-                NewPlanItem(i.getString("ex"), i.getInt("sets"), i.getInt("min"), i.getInt("max")) } } }) },
+                NewPlanItem(i.getString("ex"), i.getInt("sets"), i.getInt("min"), i.getInt("max"),
+                    if (i.isNull("kg") || !i.has("kg")) null else i.getDouble("kg"), i.optString("change"), i.optString("instead")) } } },
+                    p.optString("replaces")) },
             o.optJSONArray("sources")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
             o.optJSONObject("ask")?.let { q -> AskUser(q.getString("q"), q.getJSONArray("options").let { a -> (0 until a.length()).map { a.getString(it) } }, q.optBoolean("remember")) },
             reorder = o.optJSONArray("reorder")?.let { a -> (0 until a.length()).map { a.getString(it) } },
@@ -422,6 +426,46 @@ object CoachStore {
         prefs.edit().putString(planKey(p), r.id).apply()
         bump()
         return r.id
+    }
+
+    /* ---------- Poboljsan plan: menja postojeci plan ---------- */
+
+    /** Primenjen poboljsan plan: stare stavke (JSON) za "Vrati", ili null. */
+    fun appliedPlan(p: NewPlan): String? = prefs.getString("applied_" + planKey(p), null)
+
+    /** Zamenjuje vezbe plana [NewPlan.replaces] vezbama iz predloga; stare stavke se pamte za "Vrati". */
+    suspend fun applyPlan(p: NewPlan, skip: Set<String> = emptySet()) {
+        val dao = db.routines()
+        val r = dao.get(p.replaces) ?: return
+        val old = dao.getExercises(r.id)
+        val oldJson = JSONArray(old.map { JSONObject().put("ex", it.exerciseId).put("sets", it.targetSets).put("min", it.repsMin ?: JSONObject.NULL)
+            .put("max", it.repsMax ?: JSONObject.NULL).put("kg", it.targetKg ?: JSONObject.NULL).put("notes", it.notes) })
+        dao.clearExercises(r.id)
+        dao.upsertExercises(p.items.filter { it.exerciseId !in skip }.mapIndexed { i, it ->
+            RoutineExercise(routineId = r.id, exerciseId = it.exerciseId, position = i, targetSets = it.sets, repsMin = it.repsMin, repsMax = it.repsMax,
+                targetKg = it.kg, notes = old.firstOrNull { o -> o.exerciseId == it.exerciseId }?.notes.orEmpty())
+        })
+        dao.upsert(r.copy(updatedAt = System.currentTimeMillis(), dirty = true))
+        prefs.edit().putString("applied_" + planKey(p), oldJson.toString()).apply()
+        ProgressStore.markSeen(r.id)
+        bump()
+    }
+
+    /** "Vrati": plan dobija vezbe koje je imao pre primene. */
+    suspend fun undoPlan(p: NewPlan) {
+        val json = appliedPlan(p) ?: return
+        val dao = db.routines()
+        val r = dao.get(p.replaces) ?: return
+        val a = JSONArray(json)
+        dao.clearExercises(r.id)
+        dao.upsertExercises((0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
+            RoutineExercise(routineId = r.id, exerciseId = o.getString("ex"), position = i, targetSets = o.getInt("sets"),
+                repsMin = if (o.isNull("min")) null else o.getInt("min"), repsMax = if (o.isNull("max")) null else o.getInt("max"),
+                targetKg = if (o.isNull("kg")) null else o.getDouble("kg"), notes = o.optString("notes"))
+        } })
+        dao.upsert(r.copy(updatedAt = System.currentTimeMillis(), dirty = true))
+        prefs.edit().remove("applied_" + planKey(p)).apply()
+        bump()
     }
 
     /* ---------- Nov redosled planova ---------- */

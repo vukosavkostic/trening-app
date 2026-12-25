@@ -55,8 +55,16 @@ data class ScheduleDay(val day: Int, val plan: String)
 data class AskUser(val question: String, val options: List<String>, val remember: Boolean)
 
 /** Novi plan koji coach predlaze: vezbe iz baze aplikacije sa setovima i ponavljanjima. */
-data class NewPlan(val name: String, val items: List<NewPlanItem>)
-data class NewPlanItem(val exerciseId: String, val sets: Int, val repsMin: Int, val repsMax: Int)
+data class NewPlan(val name: String, val items: List<NewPlanItem>,
+    /** Id aktivnog plana koji ovaj predlog menja ("Poboljšaj plan"), ili prazno za nov plan. */
+    val replaces: String = "")
+data class NewPlanItem(val exerciseId: String, val sets: Int, val repsMin: Int, val repsMax: Int,
+    /** Ciljna kilaza, ili null. */
+    val kg: Double? = null,
+    /** Sta se menja u odnosu na plan koji se menja: same, more_reps, more_weight, more_sets, harder, swapped, new. */
+    val change: String = "",
+    /** Vezba iz starog plana koju ova zamenjuje (harder, swapped), ili prazno. */
+    val insteadOf: String = "")
 
 /** Sazetak koji se salje modelu: JSON tekst, cinjenice po id-ju i stavke planova. */
 data class CoachSummary(
@@ -483,10 +491,12 @@ If there is not enough data for useful advice, set enough_data to false, explain
         ))),
     ))
 
+    val PLAN_CHANGES = listOf("same", "more_reps", "more_weight", "more_sets", "harder", "swapped", "new")
     private val NEW_PLANS = mapOf("type" to "array", "items" to obj(mapOf(
-        "name" to STR,
+        "name" to STR, "replaces_plan_id" to STR,
         "exercises" to mapOf("type" to "array", "items" to obj(mapOf(
             "exercise_id" to STR, "sets" to mapOf("type" to "integer"), "reps_min" to mapOf("type" to "integer"), "reps_max" to mapOf("type" to "integer"),
+            "kg" to mapOf("type" to "number"), "change" to mapOf("type" to "string", "enum" to PLAN_CHANGES), "instead_of" to STR,
         ))),
     )))
     val DAYS = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
@@ -644,6 +654,28 @@ and change only what the user asked. A replacement trains the same muscle, comes
 already in the plan. Never return a plan with fewer exercises because of a replacement.
 In answer name only exercises that are in new_plans, by their catalog name.
 
+Improving a plan ("improve", "progress", "make harder", "poboljšaj", "pojačaj" a plan from "plans"): judge that plan for what it is for.
+A core plan stays a core plan, a leg plan stays a leg plan; mention other muscles in at most one sentence and only if the user asks.
+Look at the last workouts of that plan in "workouts" and decide for each exercise, from the data:
+- same: the user still adds reps or weight, or has 0 to 1 reps in reserve, or missed reps. Keep it; staying on a plan that still works is a good answer.
+- more_weight: every working set reached reps_max 2 times in a row. Raise kg by about 2.5 kg, or 1 kg under 25 kg, never more than 10%.
+- more_reps: bodyweight or timed exercises where every set reached reps_max: raise reps_min and reps_max by 2 to 5.
+- more_sets: the muscle is the plan's priority and the user recovers well; at most one set more.
+- harder: a bodyweight or light exercise is too easy (every set at reps_max, or 3 or more in reserve): a harder version that trains the same thing,
+  for example a weighted or longer lever version. Put the old exercise_id in instead_of.
+- swapped: the exercise stalled for 3 or more workouts, or the user said it bothers them: another exercise for the same muscle; old exercise_id in instead_of.
+- new: the plan misses a movement it needs; at most one new exercise.
+Core movements are: anti extension (dead bug, plank, ab wheel), anti rotation (Pallof press), anti lateral flexion (side plank, suitcase carry),
+trunk flexion (crunch, cable crunch), hip flexion (leg raise). Never two of the same movement in one core plan.
+For bodyweight exercises progress is reps, time, tempo or a harder version, not kg. Never say the data cannot show progress because there is no load.
+If nothing should change yet, say so in answer, say what to aim for next time (for example all sets at reps_max), and leave new_plans empty.
+Otherwise fill new_plans with that one plan: the same name, replaces_plan_id set to its plan_id, every exercise of the new version with change,
+kg (0 when the exercise has no weight) and instead_of (empty unless harder or swapped). For new plans that replace nothing, replaces_plan_id is empty,
+kg is 0, change is "new" and instead_of is empty.
+In answer say in one or two sentences what changes and why, from the numbers.
+
+When the user corrects you, accept it in a few words and answer what they asked; never repeat your earlier advice.
+
 Asking the user (ask_user): if one missing fact would change your answer a lot, ask instead of guessing. Examples: whether a pain or inflammation
 from a note of the last 4 weeks has passed, which movement hurts when an injury is vague, or where the user trains when the equipment is unclear.
 Ask only if the answer is not already in user_answers, injuries, the chat or the data, and at most one question. Set ask true, a short question,
@@ -723,7 +755,7 @@ ${s.json}
     fun numbersOk(a: AiAnswer, question: String): Boolean {
         fun nums(t: String) = Regex("""\d+(?:[.,]\d+)?""").findAll(t).map { it.value.replace(',', '.').trimEnd('0').trimEnd('.').ifEmpty { "0" } }.toSet()
         val allowed = a.facts.flatMap { nums(it.value) + nums(it.label) }.toSet() + nums(question) +
-            a.newPlans.flatMap { p -> p.items.flatMap { listOf(it.sets, it.repsMin, it.repsMax).map(Int::toString) } + nums(p.name) } +
+            a.newPlans.flatMap { p -> p.items.flatMap { listOf(it.sets, it.repsMin, it.repsMax).map(Int::toString) + nums(it.kg?.toString() ?: "") } + nums(p.name) } +
             nums("$WEEKS 7")
         return nums(a.answer).all { it in allowed || (it.toDoubleOrNull()?.let { n -> n == Math.floor(n) && n <= 4 } ?: false) }
     }
@@ -787,13 +819,23 @@ ${s.json}
         if (o == null || !o.optBoolean("apply", true)) return null
         val name = cleanText(o.optString("name")).take(40).ifBlank { return null }
         val arr = o.optJSONArray("exercises") ?: return null
+        // "Poboljšaj plan": predlog menja postojeci aktivni plan.
+        val replaces = o.optString("replaces_plan_id").takeIf { it in s.planIds }.orEmpty()
+        val old = s.planItems.values.filter { it.routineId == replaces }
         val items = (0 until arr.length()).mapNotNull { i ->
             val e = arr.optJSONObject(i) ?: return@mapNotNull null
             val id = e.optString("exercise_id").takeIf { it in s.catalogIds && it !in s.avoidIds } ?: return@mapNotNull null
             val sets = e.optInt("sets"); val a = e.optInt("reps_min"); val b = e.optInt("reps_max")
-            if (sets !in 1..6 || a !in 1..30 || b !in a..30) null else NewPlanItem(id, sets, a, b)
+            if (sets !in 1..6 || a !in 1..30 || b !in a..30) return@mapNotNull null
+            val before = old.firstOrNull { it.exerciseId == id }
+            // Kilaza najvise 10% iznad dosadasnje na toj vezbi; bez dosadasnje kilaze ne predlaze se.
+            val kg = e.optDouble("kg", 0.0).takeIf { it > 0 && before?.targetKg != null && it <= before.targetKg * 1.1 + 0.01 }
+                ?: before?.targetKg
+            val change = if (replaces.isEmpty()) "" else e.optString("change").takeIf { it in PLAN_CHANGES } ?: if (before == null) "new" else "same"
+            val instead = e.optString("instead_of").takeIf { replaces.isNotEmpty() && it != id && old.any { o -> o.exerciseId == it } }.orEmpty()
+            NewPlanItem(id, sets, a, b, if (replaces.isEmpty()) null else kg, change, instead)
         }.distinctBy { it.exerciseId }
-        return if (items.size in 2..10) NewPlan(name, items) else null
+        return if (items.size in 2..10) NewPlan(name, items, replaces) else null
     }
 
     /** Cena poziva u milionitim delovima dolara (Haiku 5.5: 0,10 $ ulaz i 0,50 $ izlaz za milion tokena). */
