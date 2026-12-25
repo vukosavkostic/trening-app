@@ -223,6 +223,7 @@ fun ClaudeSettingsScreen(onBack: () -> Unit, onHelp: () -> Unit) {
 }
 
 /** Online coach: ukljucenje, cilj i sta coach pamti. Vidi se samo kad je Claude povezan. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OnlineCoachSettingsScreen(onBack: () -> Unit, onGoal: () -> Unit) {
     val settings = TreningApp.instance.settings
