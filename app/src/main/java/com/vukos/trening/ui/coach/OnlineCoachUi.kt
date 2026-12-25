@@ -542,28 +542,31 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
     }
     // Posle svake nove poruke prikazuje se kraj razgovora.
     LaunchedEffect(qa.size, qa.lastOrNull()?.second) { kotlinx.coroutines.delay(60); scroll.animateScrollTo(scroll.maxValue) }
+    val input: @Composable () -> Unit = {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ds.s1).padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicTextField(question, { question = it.take(500) }, Modifier.weight(1f).heightIn(max = 120.dp),
+                    textStyle = TextStyle(fontSize = 15.sp, color = Ds.ink), cursorBrush = SolidColor(Accent),
+                    decorationBox = { inner -> Box { if (question.isEmpty()) Text(tr("Pitaj o svom treningu", "Ask about your training"), color = Ds.faint, fontSize = 15.sp); inner() } })
+                Box(Modifier.size(36.dp).clip(CircleShape).background(if (question.isNotBlank() && !busy) Accent else Ds.s3).clickable { send(question) },
+                    contentAlignment = Alignment.Center) { Icon(Icons.Filled.ArrowUpward, tr("Pošalji", "Send"), Modifier.size(18.dp), tint = Color.White) }
+            }
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Ds.s2) {
-        // Polje za pitanje je uvek na dnu, iznad tastature; poruke se skroluju iznad njega.
+        // Pocetni ekran: predlozi, polje za pitanje, a ispod njih raniji razgovori (prevlacenjem nagore).
+        // U razgovoru je polje za pitanje uvek na dnu, iznad tastature; poruke se skroluju iznad njega.
         Column(Modifier.fillMaxWidth().imePadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
         Column(Modifier.weight(1f, fill = false).nestedScroll(pull).verticalScroll(scroll).padding(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (showHistory && canShowHistory) tr("Raniji razgovori", "Earlier chats") else tr("Pitaj Coach", "Ask Coach"),
+                Text(tr("Pitaj Coach", "Ask Coach"),
                     Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ds.ink)
                 if (qa.isNotEmpty() && !busy) Text(tr("Nov razgovor", "New chat"),
                     Modifier.clip(RoundedCornerShape(8.dp)).clickable { qa.clear(); error = null; convId = null; showHistory = false }.padding(4.dp),
                     fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
             }
-            if (showHistory && canShowHistory) {
-                Group {
-                    history.forEachIndexed { i, c ->
-                        val day = java.time.Instant.ofEpochMilli(c.updated).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-                        val date = day.format(java.time.format.DateTimeFormatter.ofPattern(if (com.vukos.trening.i18n.Lang.en) "MMM d" else "d. MMM",
-                            if (com.vukos.trening.i18n.Lang.en) java.util.Locale.ENGLISH else java.util.Locale.forLanguageTag("sr-Latn")))
-                        Row2(c.title, divider = i < history.lastIndex, onClick = { open(c); showHistory = false }) { Text(date, fontSize = 14.sp, color = Ds.sub) }
-                    }
-                }
-            } else {
             qa.forEachIndexed { i, (q, a) ->
                 Text(q, Modifier.align(Alignment.End).clip(RoundedCornerShape(20.dp)).background(Accent).padding(horizontal = 14.dp, vertical = 10.dp),
                     fontSize = 15.sp, color = Color.White)
@@ -600,21 +603,23 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
                         fontSize = 14.sp, color = Ds.ink)
                 }
             }
-            if (canShowHistory) Text(tr("Prevuci nagore za ranije razgovore", "Swipe up for earlier chats"), Modifier.fillMaxWidth(),
-                fontSize = 13.sp, color = Ds.faint, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            }
             error?.let { Text(it, fontSize = 14.sp, color = Ds.danger) }
-        }
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ds.s1).padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicTextField(question, { question = it.take(500) }, Modifier.weight(1f).heightIn(max = 120.dp),
-                    textStyle = TextStyle(fontSize = 15.sp, color = Ds.ink), cursorBrush = SolidColor(Accent),
-                    decorationBox = { inner -> Box { if (question.isEmpty()) Text(tr("Pitaj o svom treningu", "Ask about your training"), color = Ds.faint, fontSize = 15.sp); inner() } })
-                Box(Modifier.size(36.dp).clip(CircleShape).background(if (question.isNotBlank() && !busy) Accent else Ds.s3).clickable { send(question) },
-                    contentAlignment = Alignment.Center) { Icon(Icons.Filled.ArrowUpward, tr("Pošalji", "Send"), Modifier.size(18.dp), tint = Color.White) }
+            if (qa.isEmpty()) input()
+            if (canShowHistory && !showHistory) Text(tr("Prevuci nagore za ranije razgovore", "Swipe up for earlier chats"), Modifier.fillMaxWidth(),
+                fontSize = 13.sp, color = Ds.faint, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            if (showHistory && canShowHistory) {
+                Text(tr("Raniji razgovori", "Earlier chats"), Modifier.padding(start = 16.dp, top = 8.dp), fontSize = 13.sp, color = Ds.sub)
+                Group {
+                    history.forEachIndexed { i, c ->
+                        val day = java.time.Instant.ofEpochMilli(c.updated).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                        val date = day.format(java.time.format.DateTimeFormatter.ofPattern(if (com.vukos.trening.i18n.Lang.en) "MMM d" else "d. MMM",
+                            if (com.vukos.trening.i18n.Lang.en) java.util.Locale.ENGLISH else java.util.Locale.forLanguageTag("sr-Latn")))
+                        Row2(c.title, divider = i < history.lastIndex, onClick = { open(c); showHistory = false }) { Text(date, fontSize = 14.sp, color = Ds.sub) }
+                    }
+                }
             }
+        }
+            if (qa.isNotEmpty()) input()
             // AI napomena je poslednja, na dnu.
             if (qa.any { it.second != null }) Text(AI_NOTE, Modifier.fillMaxWidth().padding(top = 8.dp), fontSize = 12.sp, color = Ds.faint,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
