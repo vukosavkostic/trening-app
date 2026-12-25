@@ -523,6 +523,24 @@ private fun AskUserCard(why: String, ask: AskUser, active: Boolean, replying: Bo
     }
 }
 
+/** Predlog nedelje: koji plan kog dana, ostalo je odmor. Samo predlog, korisnik bira dane sam. */
+@Composable
+private fun ScheduleCard(days: List<com.vukos.trening.data.ScheduleDay>, modifier: Modifier = Modifier) {
+    val names = if (com.vukos.trening.i18n.Lang.en) listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+        else listOf("Ponedeljak", "Utorak", "Sreda", "Četvrtak", "Petak", "Subota", "Nedelja")
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ds.s2).padding(14.dp)) {
+        com.vukos.trening.ui.common.Kicker(tr("Predlog nedelje", "Suggested week"), Ds.aText)
+        (0..6).forEach { d ->
+            val plan = days.firstOrNull { it.day == d }?.plan.orEmpty()
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(names[d], Modifier.weight(1f), fontSize = 14.sp, color = Ds.sub)
+                Text(plan.ifEmpty { tr("Odmor", "Rest") }, fontSize = 14.sp, fontWeight = if (plan.isEmpty()) FontWeight.Normal else FontWeight.SemiBold,
+                    color = if (plan.isEmpty()) Ds.faint else Ds.ink)
+            }
+        }
+    }
+}
+
 /* ---------- Pitaj Coach (F1, F3) ---------- */
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -688,7 +706,8 @@ fun AskCoachSheet(prefill: String = "", onDismiss: () -> Unit) {
                     // Kao u dizajnu (F4): odgovor, izmena ili nov plan, pa izvori na dnu kartice.
                     Text(a.answer, fontSize = 15.sp, lineHeight = 22.sp, color = Ds.ink)
                     a.change?.let { PlanChangeCard(it, Modifier.padding(top = 10.dp)) }
-                    a.newPlan?.let { NewPlanCard(it, Modifier.padding(top = 10.dp)) }
+                    a.newPlans.forEach { NewPlanCard(it, Modifier.padding(top = 10.dp)) }
+                    if (a.schedule.isNotEmpty()) ScheduleCard(a.schedule, Modifier.padding(top = 10.dp))
                     if (a.sources.isNotEmpty()) Text(tr("Izvori: ", "Sources: ") + a.sources.joinToString("; "),
                         Modifier.padding(top = 10.dp), fontSize = 12.sp, lineHeight = 17.sp, color = Ds.sub)
                 }

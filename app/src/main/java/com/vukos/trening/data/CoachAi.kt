@@ -34,12 +34,20 @@ data class AiTip(
 
 data class AiWeekly(val enoughData: Boolean, val missing: String, val tips: List<AiTip>)
 data class AiAnswer(
-    val answer: String, val facts: List<Fact>, val change: PlanChange?, val newPlan: NewPlan? = null, val sources: List<String> = emptyList(),
+    val answer: String, val facts: List<Fact>, val change: PlanChange?,
+    /** Novi planovi koje coach predlaze (do [CoachAi.MAX_PLANS]), npr. Push 1, Push 2, Pull 1... */
+    val newPlans: List<NewPlan> = emptyList(), val sources: List<String> = emptyList(),
     /** Pitanje coacha sa dugmicima, kad mu fali podatak koji menja predlog. */
     val askUser: AskUser? = null,
     /** Kratak naslov razgovora (za istoriju razgovora). */
     val title: String = "",
-)
+    /** Predlog rasporeda po danima (ponedeljak do nedelja); prazan plan je odmor. Samo predlog, korisnik bira sam. */
+    val schedule: List<ScheduleDay> = emptyList(),
+) {
+    val newPlan: NewPlan? get() = newPlans.firstOrNull()
+}
+
+data class ScheduleDay(val day: Int, val plan: String)
 
 /** Jedno pitanje sa 2 do 3 ponudjena odgovora; [remember] = odgovor vazi i ubuduce (oprema, povreda). */
 data class AskUser(val question: String, val options: List<String>, val remember: Boolean)
@@ -67,6 +75,8 @@ data class CoachSummary(
     val stepDays: Int = 0,
     /** Vezbe za koje je korisnik rekao da mu smetaju: nikad u novom planu. */
     val avoidIds: Set<String> = emptySet(),
+    /** Nazivi aktivnih planova (za predlog rasporeda). */
+    val planNames: Set<String> = emptySet(),
 )
 
 /**
@@ -254,13 +264,36 @@ object CoachAi {
         active.forEachIndexed { i, r ->
             fact("plan${i + 1}_done", tr("${r.name}, treninga u $WEEKS nedelja", "${r.name}, workouts in $WEEKS weeks"), "${finished.count { it.routineId == r.id }}")
         }
+        // Setovi po misicu iz planova: koliko daje jedan krug svih aktivnih planova (sta bi bilo kad bi se sve uradilo).
+        fun planned(pis: List<RoutineExercise>): Map<String, Double> {
+            val out = mutableMapOf<String, Double>()
+            pis.forEach { pi ->
+                val e = exercises[pi.exerciseId] ?: catalog.firstOrNull { it.id == pi.exerciseId } ?: return@forEach
+                val n = pi.targetSets.toDouble()
+                if (e.primaryMuscle in Coach.MAJOR) out[e.primaryMuscle] = (out[e.primaryMuscle] ?: 0.0) + n
+                e.secondaryList.filter { it != e.primaryMuscle && it in Coach.MAJOR }.forEach { m -> out[m] = (out[m] ?: 0.0) + n / 2 }
+            }
+            return out
+        }
+        if (active.isNotEmpty()) {
+            val round = planned(items)
+            Coach.MAJOR.forEach { m ->
+                val name = muscleLabels[m] ?: m
+                fact("round_$m", tr("Setovi $name u jednom krugu svih aktivnih planova", "$name sets in one round of all active plans"),
+                    n1(round[m] ?: 0.0).removeSuffix(",0").removeSuffix(".0"))
+            }
+        }
         val plans = JSONArray(active.mapIndexed { i, r ->
             val done = finished.filter { it.routineId == r.id }
+            val mine = items.filter { it.routineId == r.id }
             JSONObject().put("plan_id", r.id).put("plan", r.name).put("rotation_position", i + 1)
                 .put("facts_prefix", "plan${i + 1}").put("done_last_${WEEKS}_weeks", done.size)
                 .put("last_done", done.maxByOrNull { it.startedAt }?.let { JournalStats.dateOf(it, zone).toString() } ?: JSONObject.NULL)
-                .put("items", JSONArray(items.filter { it.routineId == r.id }.sortedBy { it.position }.map { pi ->
-                JSONObject().put("routine_exercise_id", pi.id).put("exercise", exercises[pi.exerciseId]?.name ?: "?")
+                .put("muscle_sets", JSONObject(planned(mine).mapKeys { muscleLabels[it.key] ?: it.key }.mapValues { n1(it.value) }))
+                .put("items", JSONArray(mine.sortedBy { it.position }.map { pi ->
+                JSONObject().put("routine_exercise_id", pi.id).put("exercise_id", pi.exerciseId)
+                    .put("exercise", (exercises[pi.exerciseId] ?: catalog.firstOrNull { it.id == pi.exerciseId })?.name ?: "?")
+                    .put("muscle", (exercises[pi.exerciseId] ?: catalog.firstOrNull { it.id == pi.exerciseId })?.primaryMuscle ?: "")
                     .put("sets", pi.targetSets).put("reps_min", pi.repsMin ?: JSONObject.NULL).put("reps_max", pi.repsMax ?: JSONObject.NULL)
                     .put("kg", pi.targetKg ?: JSONObject.NULL).put("note", pi.notes)
             }))
@@ -319,7 +352,7 @@ object CoachAi {
         return CoachSummary(
             json = root.toString(), facts = facts, planItems = items.associateBy { it.id }, weekSets = week7,
             catalogIds = catalog.filter { !it.deleted }.map { it.id }.toSet(),
-            workouts = finished.size, sets = sets.size, checkIns = bw.size, stepDays = steps.size, avoidIds = avoid,
+            workouts = finished.size, sets = sets.size, checkIns = bw.size, stepDays = steps.size, avoidIds = avoid, planNames = active.map { it.name }.toSet(),
             foodDays = food.filter { !it.deleted && !LocalDate.ofEpochDay(it.epochDay).isBefore(from) }.map { it.epochDay }.distinct().size,
             historyDays = first?.let { ChronoUnit.DAYS.between(it, today).toInt() + 1 } ?: 0,
         )
@@ -348,6 +381,9 @@ How to give advice:
 Plans:
 - "plans" are the user's active plans from My plans, in rotation order (rotation_position 1 is first). The user trains them in that order, one after the other. Use done_last_${WEEKS}_weeks and last_done to see which plans are trained and which are skipped.
 - When you look at weekly sets per muscle, frequency or balance, reason from these plans: what each plan trains and what is missing across all of them.
+- Each plan has muscle_sets (sets per muscle the plan gives) and items with exercise_id and muscle. The "one round of all active plans" facts are the sets
+  per muscle the user gets when doing every active plan once. Questions about the plans as they are (for example "would every muscle get enough
+  if I did all my plans") are answered from these, not from the weekly averages, which are what the user really did.
 
 Plan changes:
 - Only propose a change when the data clearly supports it. Set change.apply to true and fill routine_exercise_id from "plans", with the full new target: sets, reps_min, reps_max, kg.
@@ -413,19 +449,22 @@ If there is not enough data for useful advice, set enough_data to false, explain
         ))),
     ))
 
-    private val NEW_PLAN = obj(mapOf(
-        "apply" to mapOf("type" to "boolean"), "name" to STR,
+    private val NEW_PLANS = mapOf("type" to "array", "items" to obj(mapOf(
+        "name" to STR,
         "exercises" to mapOf("type" to "array", "items" to obj(mapOf(
             "exercise_id" to STR, "sets" to mapOf("type" to "integer"), "reps_min" to mapOf("type" to "integer"), "reps_max" to mapOf("type" to "integer"),
         ))),
-    ))
+    )))
+    val DAYS = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+    private val SCHEDULE = mapOf("type" to "array", "items" to obj(mapOf("day" to mapOf("type" to "string", "enum" to DAYS), "plan" to STR)))
+    const val MAX_PLANS = 8
 
     private val ASK_USER = obj(mapOf(
         "ask" to mapOf("type" to "boolean"), "question" to STR, "options" to mapOf("type" to "array", "items" to STR), "remember" to mapOf("type" to "boolean"),
     ))
 
     val ASK_SCHEMA: Map<String, Any> = obj(mapOf("answer" to STR, "fact_ids" to FACT_IDS, "source_ids" to SOURCE_IDS, "other_sources" to OTHER,
-        "change" to CHANGE, "new_plan" to NEW_PLAN, "ask_user" to ASK_USER, "title" to STR))
+        "change" to CHANGE, "new_plans" to NEW_PLANS, "schedule" to SCHEDULE, "ask_user" to ASK_USER, "title" to STR))
 
     fun weeklyPrompt(s: CoachSummary) = "Weekly review. Give the most useful tips for the coming week.\n\n${s.json}"
 
@@ -440,34 +479,54 @@ ${s.json}
     fun askPrompt(s: CoachSummary, question: String, chat: List<Pair<String, String>> = emptyList()) = """
 The user asks a question about their training. Answer in at most 4 short sentences, from their data, and end with one thing to do.
 Cite the facts you used in fact_ids. Propose a plan change only if it directly answers the question.
-If the user asks for a new workout or plan, or the question is best answered with one, fill new_plan with apply true: a short name, and 3 to 6 exercises
-with exercise_id taken exactly from exercise_catalog (the part before the first |). Say in answer why this plan, in one or two sentences. Otherwise set
-new_plan.apply to false, an empty name and no exercises. The user adds the plan with one tap, nothing is added before that.
+If the user asks for new workouts or plans, or the question is best answered with one, fill new_plans, otherwise leave it empty.
+Each plan has a short name and 3 to 6 exercises with exercise_id taken exactly from exercise_catalog (the part before the first |).
+The user adds each plan with one tap, nothing is added before that.
 
-Build a new plan by these fixed steps, so the same data always gives the same plan:
-1. Request: if the user names a body part (for example legs, upper body, back, arms), use only exercises for that part. Never add other parts.
-2. Muscles: the muscles of that part, or if no part is named, the muscles the active plans train least. Order them by their weekly average sets
-   (the "weekly average" facts), lowest first. That muscle is the priority and goes first in the workout.
-3. Exercises: the first muscle gets 2 exercises, a compound one and then a single-joint one; each other muscle gets 1; at most 6 in total.
+How many plans: as many as the user asks for, at most 8. "Push pull legs, two of each" is 6 plans: Push 1, Push 2, Pull 1, Pull 2, Legs 1, Legs 2.
+If no number is given, 1.
+
+Before you build, look at what exists: the active plans in "plans" (items, muscle_sets and the "one round of all active plans" facts), what the user
+really did (the "weekly average" facts and "workouts"), and the plans you already built earlier in this same answer. Every new plan fills what
+those miss. Build plans in order, the same data always gives the same plans:
+1. Part: the body part or split the user names. Push is chest, shoulders and triceps. Pull is back, biceps and rear shoulders. Legs is
+   quadriceps, hamstrings, glutes and calves. Upper and lower, full body, or a muscle work the same way. Never add other parts.
+2. Muscles: order the muscles of that part by the sets they get in one round of the active plans plus the plans built before in this answer,
+   lowest first; on a tie the lower weekly average first. The first muscle is the priority and goes first in the workout.
+3. Movements: each exercise is a different movement. Movements are: flat press, incline press, overhead press, chest fly, side raise,
+   rear delt raise, triceps pushdown, overhead triceps extension, horizontal row, vertical pull, pullover, biceps curl, squat or leg press,
+   lunge or split squat, hip hinge, hip extension (bridge or thrust), leg curl, leg extension, calf raise. Never two exercises of the same
+   movement in one plan, for example two glute bridges or two similar rows.
+4. A second plan of the same type complements the first: Push 2 does not repeat the exercises of Push 1, uses the movements Push 1 does not
+   have (for example incline press and fly when Push 1 has flat press and side raise) and gives more sets to the muscles Push 1 trains least.
+   The same holds for a new plan next to the active plans: cover the muscles and movements they miss, and do not copy their exercises unless asked.
+5. Exercises: the first muscle gets 2 exercises, a compound one and then a single-joint one; each other muscle gets 1; 3 to 6 in total.
    Prefer exercises that load the muscle in a stretched position, for example seated leg curl rather than lying leg curl, Romanian deadlift,
-   incline dumbbell curl, overhead triceps extension. For each muscle take exercises the user already does first (in "exercises" or "workouts"),
-   then exercises from exercise_catalog. Within the workout keep compound before single-joint for the same muscle.
-4. Safety: follow the injury rules with "injuries", "user_answers" and "avoid_exercises".
-5. Sets and reps: 3 sets each. Reps by goal: strength 4 to 6 for compound and 8 to 10 for isolation; muscle and general 8 to 12 for compound and
+   incline dumbbell curl, overhead triceps extension. Prefer exercises the user already does (in "exercises" or "workouts"), then exercise_catalog.
+   Within the workout keep compound before single-joint for the same muscle.
+6. Safety: follow the injury rules with "injuries", "user_answers" and "avoid_exercises".
+7. Sets and reps: 3 sets each. Reps by goal: strength 4 to 6 for compound and 8 to 10 for isolation; muscle and general 8 to 12 for compound and
    10 to 15 for isolation; fat_loss 8 to 12 for all.
-6. Name: the body part or muscles it trains, for example "Hamstrings and glutes".
+8. Name: the split and a number when there are several of the same type ("Push 1", "Push 2"), otherwise the body part or muscles it trains.
+With several plans, answer says in one or two sentences how they fit together, not every exercise.
+
+Week: when you build 2 or more plans, or the user asks how to arrange the week, fill schedule with all 7 days, monday to sunday. plan is the exact
+name of a plan from new_plans or "plans", or empty for a rest day. Use the user's weekly_goal and the number of plans, keep at least 48 hours
+before the same muscles again, keep the split order (push, pull, legs) and put rest days between blocks, for example Push 1, Pull 1, Legs 1, rest,
+Push 2, Pull 2, Legs 2 for six plans, or rest on Sunday. Say in answer that the days are a suggestion and the user can arrange them as they like.
+Otherwise schedule is empty.
 
 Changing a plan from the chat: if the user asks to replace, remove or add an exercise in a plan you proposed earlier in the chat
-(the "Plan" line of a Coach message), fill new_plan with that same plan, the same name and the same other exercises, sets and reps,
+(the "Plan" lines of a Coach message), fill new_plans with only that same plan, the same name and the same other exercises, sets and reps,
 and change only what the user asked. A replacement trains the same muscle, comes from exercise_catalog, is not in avoid_exercises and is not
 already in the plan. Never return a plan with fewer exercises because of a replacement.
-In answer name only exercises that are in new_plan, by their catalog name.
+In answer name only exercises that are in new_plans, by their catalog name.
 
 Asking the user (ask_user): if one missing fact would change your answer a lot, ask instead of guessing. Examples: whether a pain or inflammation
 from a note of the last 4 weeks has passed, which movement hurts when an injury is vague, or where the user trains when the equipment is unclear.
 Ask only if the answer is not already in user_answers, injuries, the chat or the data, and at most one question. Set ask true, a short question,
 2 or 3 short options (the user can also write their own answer), and remember true if the answer stays true later (equipment, an injury, whether a pain passed),
-false if it is only for this request. When you ask, answer is one short sentence on why you ask (it is shown under the question, so do not repeat the question), new_plan.apply is false and change.apply is false.
+false if it is only for this request. When you ask, answer is one short sentence on why you ask (it is shown under the question, so do not repeat the question), new_plans and schedule are empty and change.apply is false.
 Otherwise set ask false, an empty question, no options and remember false.
 
 title: a title for this conversation in 2 to 5 words, in the user's language, about what the user wants (for example "Leg workout with a weak shoulder").
@@ -542,7 +601,7 @@ ${s.json}
     fun numbersOk(a: AiAnswer, question: String): Boolean {
         fun nums(t: String) = Regex("""\d+(?:[.,]\d+)?""").findAll(t).map { it.value.replace(',', '.').trimEnd('0').trimEnd('.').ifEmpty { "0" } }.toSet()
         val allowed = a.facts.flatMap { nums(it.value) + nums(it.label) }.toSet() + nums(question) +
-            (a.newPlan?.items?.flatMap { listOf(it.sets, it.repsMin, it.repsMax).map(Int::toString) } ?: emptyList()) +
+            a.newPlans.flatMap { p -> p.items.flatMap { listOf(it.sets, it.repsMin, it.repsMax).map(Int::toString) } + nums(p.name) } +
             nums("$WEEKS 7")
         return nums(a.answer).all { it in allowed || (it.toDoubleOrNull()?.let { n -> n == Math.floor(n) && n <= 4 } ?: false) }
     }
@@ -551,7 +610,27 @@ ${s.json}
         val o = JSONObject(text)
         val ask = askUser(o.optJSONObject("ask_user"))
         return AiAnswer(cleanText(o.optString("answer")), facts(o, s), if (ask != null) null else validChange(o.optJSONObject("change"), s, exercises, lastKg),
-            if (ask != null) null else validNewPlan(o.optJSONObject("new_plan"), s), sources(o), ask, cleanText(o.optString("title")).take(50))
+            if (ask != null) emptyList() else validNewPlans(o, s), sources(o), ask, cleanText(o.optString("title")).take(50))
+            .let { a -> a.copy(schedule = if (ask != null) emptyList() else validSchedule(o.optJSONArray("schedule"), a.newPlans.map { it.name }.toSet() + s.planNames)) }
+    }
+
+    /** Planovi iz odgovora (new_plans; stariji odgovori imaju jedan new_plan). Najvise [MAX_PLANS], razlicitih naziva. */
+    fun validNewPlans(o: JSONObject, s: CoachSummary): List<NewPlan> {
+        val arr = o.optJSONArray("new_plans")
+        val list = if (arr != null) (0 until arr.length()).mapNotNull { validNewPlan(arr.optJSONObject(it), s) } else listOfNotNull(validNewPlan(o.optJSONObject("new_plan"), s))
+        return list.distinctBy { it.name.lowercase() }.take(MAX_PLANS)
+    }
+
+    /** Raspored: dan iz [DAYS], plan je naziv novog ili aktivnog plana ili prazan (odmor). Prazan raspored ako nema nijednog treninga. */
+    fun validSchedule(arr: org.json.JSONArray?, names: Set<String>): List<ScheduleDay> {
+        if (arr == null) return emptyList()
+        val days = (0 until arr.length()).mapNotNull { i ->
+            val d = arr.optJSONObject(i) ?: return@mapNotNull null
+            val day = DAYS.indexOf(d.optString("day")).takeIf { it >= 0 } ?: return@mapNotNull null
+            val plan = cleanText(d.optString("plan")).let { p -> if (p.isBlank() || p.lowercase() == "rest") "" else names.firstOrNull { it.equals(p, true) } ?: return@mapNotNull null }
+            ScheduleDay(day, plan)
+        }.distinctBy { it.day }.sortedBy { it.day }
+        return if (days.any { it.plan.isNotEmpty() }) days else emptyList()
     }
 
     /** Pitanje sa dugmicima prolazi samo sa tekstom i 2 do 3 kratka odgovora. */
@@ -565,16 +644,16 @@ ${s.json}
 
     /** exercise_id iz predloga plana kojih nema u katalogu ili su medju vezbama koje smetaju (aplikacija bi ih tiho izbacila). */
     fun badPlanIds(text: String, s: CoachSummary): List<String> {
-        val o = runCatching { JSONObject(text).optJSONObject("new_plan") }.getOrNull() ?: return emptyList()
-        if (!o.optBoolean("apply")) return emptyList()
-        val arr = o.optJSONArray("exercises") ?: return emptyList()
-        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("exercise_id") }
-            .filter { it !in s.catalogIds || it in s.avoidIds }
+        val root = runCatching { JSONObject(text) }.getOrNull() ?: return emptyList()
+        val plans = root.optJSONArray("new_plans")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }
+            ?: listOfNotNull(root.optJSONObject("new_plan")?.takeIf { it.optBoolean("apply") })
+        return plans.flatMap { o -> o.optJSONArray("exercises")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("exercise_id") } }.orEmpty() }
+            .filter { it !in s.catalogIds || it in s.avoidIds }.distinct()
     }
 
     /** Nov plan prolazi samo sa 2 do 10 razlicitih vezbi iz baze, 1 do 6 setova i 1 do 30 ponavljanja. */
     fun validNewPlan(o: JSONObject?, s: CoachSummary): NewPlan? {
-        if (o == null || !o.optBoolean("apply")) return null
+        if (o == null || !o.optBoolean("apply", true)) return null
         val name = cleanText(o.optString("name")).take(40).ifBlank { return null }
         val arr = o.optJSONArray("exercises") ?: return null
         val items = (0 until arr.length()).mapNotNull { i ->

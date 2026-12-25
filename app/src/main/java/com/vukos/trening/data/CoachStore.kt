@@ -174,7 +174,8 @@ object CoachStore {
     /** Odgovor coacha kako ga coach vidi u nastavku razgovora: tekst i plan ili izmena koju je predlozio. */
     fun chatText(a: AiAnswer): String = buildString {
         append(a.askUser?.question ?: a.answer)
-        a.newPlan?.let { p -> append("\nPlan \"${p.name}\": " + p.items.joinToString("; ") { "${it.exerciseId} ${it.sets}x${it.repsMin}-${it.repsMax}" }) }
+        a.newPlans.forEach { p -> append("\nPlan \"${p.name}\": " + p.items.joinToString("; ") { "${it.exerciseId} ${it.sets}x${it.repsMin}-${it.repsMax}" }) }
+        if (a.schedule.isNotEmpty()) append("\nWeek: " + a.schedule.joinToString("; ") { "${CoachAi.DAYS[it.day]} ${it.plan.ifEmpty { "rest" }}" })
         a.change?.let { c -> append("\nChange: ${c.routineExerciseId} ${c.sets}x${c.repsMin}-${c.repsMax}") }
     }
 
@@ -323,8 +324,9 @@ object CoachStore {
     fun answerJson(a: AiAnswer): String = JSONObject().put("answer", a.answer)
         .put("facts", JSONArray(a.facts.map { JSONObject().put("id", it.id).put("label", it.label).put("value", it.value) }))
         .put("change", changeJson(a.change) ?: JSONObject.NULL)
-        .put("plan", a.newPlan?.let { p -> JSONObject().put("name", p.name).put("items", JSONArray(p.items.map {
-            JSONObject().put("ex", it.exerciseId).put("sets", it.sets).put("min", it.repsMin).put("max", it.repsMax) })) } ?: JSONObject.NULL)
+        .put("plans", JSONArray(a.newPlans.map { p -> JSONObject().put("name", p.name).put("items", JSONArray(p.items.map {
+            JSONObject().put("ex", it.exerciseId).put("sets", it.sets).put("min", it.repsMin).put("max", it.repsMax) })) }))
+        .put("schedule", JSONArray(a.schedule.map { JSONObject().put("day", it.day).put("plan", it.plan) }))
         .put("sources", JSONArray(a.sources))
         .put("ask", a.askUser?.let { JSONObject().put("q", it.question).put("options", JSONArray(it.options)).put("remember", it.remember) } ?: JSONObject.NULL)
         .toString()
@@ -335,10 +337,12 @@ object CoachStore {
             o.getString("answer"),
             o.getJSONArray("facts").let { a -> (0 until a.length()).map { a.getJSONObject(it).let { f -> Fact(f.getString("id"), f.getString("label"), f.getString("value")) } } },
             changeOf(o.optJSONObject("change")),
-            o.optJSONObject("plan")?.let { p -> NewPlan(p.getString("name"), p.getJSONArray("items").let { a -> (0 until a.length()).map { a.getJSONObject(it).let { i ->
+            (o.optJSONArray("plans")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: listOfNotNull(o.optJSONObject("plan"))).map { p ->
+                NewPlan(p.getString("name"), p.getJSONArray("items").let { a -> (0 until a.length()).map { a.getJSONObject(it).let { i ->
                 NewPlanItem(i.getString("ex"), i.getInt("sets"), i.getInt("min"), i.getInt("max")) } } }) },
             o.optJSONArray("sources")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
             o.optJSONObject("ask")?.let { q -> AskUser(q.getString("q"), q.getJSONArray("options").let { a -> (0 until a.length()).map { a.getString(it) } }, q.optBoolean("remember")) },
+            schedule = o.optJSONArray("schedule")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { d -> ScheduleDay(d.getInt("day"), d.getString("plan")) } } }.orEmpty(),
         )
     }.getOrNull()
 
