@@ -27,6 +27,7 @@ import java.time.temporal.ChronoUnit
 /**
  * Obavestenja coacha, proverava ih jutarnji alarm (08:00), najvise jedno dnevno:
  *  - predlog za danas (bolji plan) ili predlog lakše nedelje
+ *  - blizu rekorda na vezbi iz plana koji je danas na redu
  *  - 5 dana bez treninga (jednom za isti prekid)
  *  - ponedeljkom: koliko saveta coach ima za ovu nedelju
  */
@@ -56,10 +57,13 @@ object CoachNotify {
         val deload = weekly.firstOrNull { it.id == "deload" }
         val todayTip = Coach.today(today, routines, items, workouts, sets, exercises)
         val off = daysOff(today, lastDay)
+        val nearPr = Coach.nearRecord(today, routines, items, workouts, sets, exercises,
+            planId = todayTip?.let { t -> routines.firstOrNull { !it.deleted && t.title.contains(it.name) }?.id })
         val msg: Pair<String, String>? = when {
             deload != null && prefs.getLong("deload", Long.MIN_VALUE) < today.minusDays(6).toEpochDay() ->
                 tr("Coach predlaže lakšu nedelju", "Coach suggests a lighter week") to deload.text.also { prefs.edit().putLong("deload", today.toEpochDay()).apply() }
             todayTip != null -> todayTip.title to todayTip.text
+            nearPr != null -> nearPr.title to nearPr.text
             off != null && prefs.getLong("off_for", Long.MIN_VALUE) != lastDay!!.toEpochDay() ->
                 tr("$off dana bez treninga", "$off days without a workout") to
                     tr("I kratak trening danas čuva snagu koju si stekao.", "Even a short workout today keeps the strength you built.").also {

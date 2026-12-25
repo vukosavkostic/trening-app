@@ -131,4 +131,18 @@ class CoachNewTest {
         val sets = (1..4).map { WorkoutSet(workoutId = "a", exerciseId = "bench", exercisePosition = 0, setIndex = it, weightKg = 60.0, reps = 10, done = true) }
         assertNull(Coach.today(today, listOf(push, pull, legs), items, ws, sets, ex, zone))
     }
+
+    private fun bench(wid: String, kg: Double, reps: Int) = (1..3).map {
+        WorkoutSet(workoutId = wid, exerciseId = "bench", exercisePosition = 0, setIndex = it, weightKg = kg, reps = reps, done = true)
+    }
+
+    @Test fun nearRecordWithinThreePercent() {
+        val ws = (1..3).map { i -> Workout(id = "w$i", name = "Push", routineId = "push", startedAt = at(today.minusDays(10L - i * 3)), finishedAt = at(today.minusDays(10L - i * 3)) + 1) }
+        val sets = bench("w1", 90.0, 5) + bench("w2", 100.0, 5) + bench("w3", 97.5, 5)
+        // Poslednji je Push (w3), pa je po redu Pull; za Push se trazi eksplicitno.
+        val tip = Coach.nearRecord(today, listOf(push, pull, legs), items, ws, sets, ex, planId = "push", zone = zone)
+        assertNotNull(tip)
+        assertTrue(tip!!.text.contains("100 kg × 5"))
+        assertNull(Coach.nearRecord(today, listOf(push, pull, legs), items, ws, bench("w1", 90.0, 5) + bench("w2", 100.0, 5) + bench("w3", 90.0, 5), ex, planId = "push", zone = zone))
+    }
 }

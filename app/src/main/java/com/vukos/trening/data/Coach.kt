@@ -265,6 +265,56 @@ object Coach {
         )
     }
 
+    /** Aktivni planovi po redu, od onog koji je sledeci posle poslednjeg uradjenog. */
+    fun planOrder(active: List<Routine>, finished: List<Workout>): List<Routine> {
+        if (active.isEmpty()) return emptyList()
+        val last = finished.filter { it.routineId != null }.maxByOrNull { it.startedAt }?.routineId
+        val lastIdx = active.indexOfFirst { it.id == last }
+        return (1..active.size).map { active[(lastIdx + it).mod(active.size)] }
+    }
+
+    /**
+     * Blizu rekorda: u planu koji je danas na redu (ili koji coach predlaze) postoji vezba kod koje je
+     * prosli trening bio na 97% do 100% najboljeg procenjenog 1RM, ali ga nije oborio. Bira se najbliza.
+     */
+    fun nearRecord(
+        today: LocalDate,
+        routines: List<Routine>,
+        items: List<RoutineExercise>,
+        workouts: List<Workout>,
+        doneSets: List<WorkoutSet>,
+        exercises: Map<String, Exercise>,
+        planId: String? = null,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): CoachTip? {
+        val active = routines.filter { !it.deleted }.sortedBy { it.sortOrder }
+        val finished = workouts.filter { it.finishedAt != null && !it.deleted }
+        val plan = active.firstOrNull { it.id == planId } ?: planOrder(active, finished).firstOrNull() ?: return null
+        val working = doneSets.filter { it.done && WorkoutMath.isWorking(it) && (it.weightKg ?: 0.0) > 0 && (it.reps ?: 0) > 0 }
+        data class Near(val ex: Exercise, val ratio: Double, val record: WorkoutSet, val last: WorkoutSet)
+        val best = items.filter { it.routineId == plan.id }.mapNotNull { item ->
+            val ex = exercises[item.exerciseId]?.takeIf { it.trackType == TrackType.WEIGHT } ?: return@mapNotNull null
+            val ss = ExerciseStats.sessions(ex.id, finished, working, zone).filter { it.sets.isNotEmpty() }
+            if (ss.size < 3 || ss.last().date.isBefore(today.minusDays(30))) return@mapNotNull null
+            fun top(x: ExerciseSession) = x.sets.maxBy { ExerciseStats.epley(it.weightKg ?: 0.0, it.reps ?: 0) }
+            val rec = ss.dropLast(1).map { top(it) }.maxBy { ExerciseStats.epley(it.weightKg ?: 0.0, it.reps ?: 0) }
+            val recRm = ExerciseStats.epley(rec.weightKg ?: 0.0, rec.reps ?: 0)
+            val lastTop = top(ss.last())
+            val ratio = ExerciseStats.epley(lastTop.weightKg ?: 0.0, lastTop.reps ?: 0) / recRm
+            if (recRm > 0 && ratio >= 0.97 && ratio < 1.0) Near(ex, ratio, rec, lastTop) else null
+        }.maxByOrNull { it.ratio } ?: return null
+        fun set(w: WorkoutSet) = "${WorkoutMath.fmtKg(w.weightKg ?: 0.0)} kg × ${w.reps}"
+        return CoachTip(
+            "near_pr",
+            tr("Blizu rekorda: ${best.ex.name}", "Close to a record: ${best.ex.name}"),
+            tr("Rekord je ${set(best.record)}, prošli put ${set(best.last)}. Danas u ${plan.name} možeš da ga oboriš.",
+                "Your record is ${set(best.record)}, last time ${set(best.last)}. Today in ${plan.name} you can beat it."),
+            tr("Procena maksimuma (1RM) računa se iz težine i ponavljanja. Prošli trening je bio na manje od 3% od rekorda.",
+                "The max estimate (1RM) comes from weight and reps. Last workout was within 3% of the record."),
+            "Epley 1985 (formula za procenu 1RM)",
+        )
+    }
+
     /* ---------- Predlog za danas ---------- */
 
     /**
@@ -291,9 +341,7 @@ object Coach {
             .mapValues { it.value.size }.filterValues { it >= 3 }
         if (yCredit.isEmpty()) return null
         fun muscles(r: Routine) = items.filter { it.routineId == r.id }.mapNotNull { exercises[it.exerciseId]?.primaryMuscle }.filter { it in MAJOR }.toSet()
-        val last = finished.filter { it.routineId != null }.maxByOrNull { it.startedAt }?.routineId
-        val lastIdx = active.indexOfFirst { it.id == last }
-        val order = (1..active.size).map { active[(lastIdx + it).mod(active.size)] }
+        val order = planOrder(active, finished)
         val next = order.first()
         val overlap = muscles(next).filter { it in yCredit }
         if (overlap.isEmpty()) return null
