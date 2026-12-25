@@ -140,9 +140,32 @@ object CoachStore {
 
     /* ---------- Pitanja ---------- */
 
+    /**
+     * Pitanje coachu. Isto pitanje sa istim podacima vraca sacuvan odgovor (model nema podesavanje nasumicnosti,
+     * pa bi svaki novi poziv mogao da da drugaciji plan). Ako odgovor ima broj koji nije u navedenim cinjenicama, pita se jos jednom.
+     */
     suspend fun ask(question: String): AiAnswer {
         val (s, ex, lastKg) = summary(withCatalog = true)
-        return CoachAi.parseAnswer(CoachAiClient.call(CoachAi.askPrompt(s, question), CoachAi.ASK_SCHEMA), s, ex, lastKg)
+        val key = "ask_" + java.security.MessageDigest.getInstance("SHA-256")
+            .digest("$lang|${question.trim().lowercase()}|${s.json}".toByteArray()).joinToString("") { "%02x".format(it) }.take(32)
+        prefs.getString(key, null)?.let { saved -> runCatching { return CoachAi.parseAnswer(saved, s, ex, lastKg) } }
+        val prompt = CoachAi.askPrompt(s, question)
+        var text = CoachAiClient.call(prompt, CoachAi.ASK_SCHEMA)
+        var answer = CoachAi.parseAnswer(text, s, ex, lastKg)
+        if (!CoachAi.numbersOk(answer, question)) {
+            text = CoachAiClient.call("$prompt\n\nCheck: every number in answer must be in a fact you cite in fact_ids, with the same period.", CoachAi.ASK_SCHEMA)
+            answer = CoachAi.parseAnswer(text, s, ex, lastKg)
+        }
+        rememberAnswer(key, text)
+        return answer
+    }
+
+    /** Cuva poslednjih 20 odgovora. */
+    private fun rememberAnswer(key: String, text: String) {
+        val keys = JSONArray(prefs.getString("ask_keys", "[]")).let { a -> (0 until a.length()).map { a.getString(it) } }.filter { it != key } + key
+        val e = prefs.edit().putString(key, text)
+        keys.dropLast(20).forEach { e.remove(it) }
+        e.putString("ask_keys", JSONArray(keys.takeLast(20)).toString()).apply()
     }
 
     suspend fun questions(): List<String> = CoachAi.suggestedQuestions(summary().first)
