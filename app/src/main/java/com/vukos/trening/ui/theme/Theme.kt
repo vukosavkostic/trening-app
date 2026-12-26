@@ -167,9 +167,9 @@ private fun style(size: Int, weight: FontWeight, line: Int, spacing: Double = 0.
 )
 
 private val AppTypography = Typography(
-    displaySmall = style(36, FontWeight.ExtraBold, 42, -0.5),
-    headlineLarge = style(32, FontWeight.ExtraBold, 38, -0.5),
-    headlineMedium = style(28, FontWeight.ExtraBold, 34, -0.3),
+    displaySmall = style(36, FontWeight.Bold, 42, -0.5),
+    headlineLarge = style(32, FontWeight.Bold, 38, -0.5),
+    headlineMedium = style(28, FontWeight.Bold, 34, -0.3),
     headlineSmall = style(22, FontWeight.Bold, 28, -0.2),
     titleLarge = style(20, FontWeight.Bold, 26),
     titleMedium = style(16, FontWeight.Bold, 22),

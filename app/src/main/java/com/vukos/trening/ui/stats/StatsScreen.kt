@@ -268,8 +268,8 @@ private fun SmallRound(icon: androidx.compose.ui.graphics.vector.ImageVector, de
 private fun CardLabel(left: String, right: String, rightInk: Color) {
     val D = com.vukos.trening.ui.theme.Ds
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(left.uppercase(), Modifier.weight(1f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.1.sp, color = D.sub, maxLines = 1)
-        Text(right.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.1.sp, color = rightInk, maxLines = 1)
+        Text(left, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = D.sub, maxLines = 1)
+        Text(right, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = rightInk, maxLines = 1)
     }
 }
 

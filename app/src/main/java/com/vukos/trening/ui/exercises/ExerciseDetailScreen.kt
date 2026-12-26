@@ -21,7 +21,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -88,7 +88,7 @@ fun ExerciseDetailScreen(id: String, onBack: () -> Unit, onOpenWorkout: (String)
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Nazad", "Back")) } },
             actions = {
                 if (com.vukos.trening.data.CoachStore.enabled) IconButton(onClick = { ask = true }) {
-                    Icon(Icons.Filled.AutoAwesome, tr("Pitaj Coach o ovoj vežbi", "Ask Coach about this exercise"))
+                    Icon(Icons.Outlined.ChatBubbleOutline, tr("Pitaj Coach o ovoj vežbi", "Ask Coach about this exercise"))
                 }
                 if (ex?.isCustom == true) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, tr("Obriši", "Delete")) }
             },

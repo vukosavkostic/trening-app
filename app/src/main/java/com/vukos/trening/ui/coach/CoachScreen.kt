@@ -31,7 +31,6 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.MonitorWeight
 import androidx.compose.material.icons.outlined.Restaurant
-import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -129,7 +128,6 @@ fun CoachLine(count: Int, onClick: () -> Unit, special: CoachTip? = null) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(top = 12.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(Icons.Outlined.Lightbulb, null, Modifier.size(16.dp), tint = Ds.aText)
         Text(
             when {
                 special?.id?.startsWith("note") == true -> tr("Coach ima update za tebe", "Coach has an update for you")
@@ -139,7 +137,7 @@ fun CoachLine(count: Int, onClick: () -> Unit, special: CoachTip? = null) {
                 count == 0 -> tr("Coach nema novih saveta", "No new tips from Coach")
                 else -> tr("Coach ima ${Coach.countText(count)}", "Coach has ${Coach.countText(count)}")
             },
-            Modifier.weight(1f), fontSize = 14.sp, color = Ds.ink,
+            Modifier.weight(1f), fontSize = 14.sp, color = Ds.aText,
         )
         Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
     }

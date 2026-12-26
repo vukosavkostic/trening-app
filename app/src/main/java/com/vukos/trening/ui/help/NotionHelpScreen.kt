@@ -31,12 +31,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.ContentCopy
@@ -229,7 +228,7 @@ private val STEPS get() = listOf(
     Step(tr("Napravi ključ (token)", "Create a key (token)"), "Token", Icons.Filled.Key, "2 min"),
     Step(tr("Poveži stranicu sa ključem", "Connect the page to the key"), tr("Povezivanje", "Connect"), Icons.Filled.Link, "1 min"),
     Step(tr("Unesi ključ u aplikaciju", "Enter the key in the app"), tr("Aplikacija", "App"), Icons.Filled.Settings, "30 s"),
-    Step(tr("Neka AI napravi trening", "Let AI build your workout"), "AI plan", Icons.Filled.AutoAwesome, "2 min"),
+    Step(tr("Neka AI napravi trening", "Let AI build your workout"), "AI plan", Icons.Outlined.ChatBubbleOutline, "2 min"),
     Step(tr("Korisni saveti", "Useful tips"), tr("Saveti", "Tips"), Icons.Filled.Lightbulb, ""),
 )
 
@@ -344,7 +343,7 @@ private fun OverviewPage(done: Map<Int, Boolean>, onJump: (Int) -> Unit) {
     Body(tr("Notion je besplatan „digitalni notes“. Aplikacija u njega sama šalje sve što uneseš, pa imaš:", "Notion is a free “digital notebook”. The app sends everything you log there automatically, so you get:"))
     Benefit(Icons.Filled.CloudDone, tr("Kopiju u oblaku", "A cloud copy"), tr("Novi telefon? Jedan klik i podaci su vraćeni.", "New phone? One tap and your data is back."))
     Benefit(Icons.Filled.TableChart, tr("Pregled na računaru", "A view on your computer"), tr("Treninzi u kalendaru, tabele, filteri, grafikoni.", "Workouts in a calendar, tables, filters, charts."))
-    Benefit(Icons.Filled.AutoAwesome, tr("AI trenera", "An AI coach"), tr("AI ti napravi plan u Notionu, a ti ga ovde uvučeš jednim dodirom.", "AI builds a plan in Notion and you pull it in here with one tap."))
+    Benefit(Icons.Outlined.ChatBubbleOutline, tr("AI trenera", "An AI coach"), tr("AI ti napravi plan u Notionu, a ti ga ovde uvučeš jednim dodirom.", "AI builds a plan in Notion and you pull it in here with one tap."))
     Divider()
     Text(tr("Koraci", "Steps"), style = HelpH2)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
@@ -435,7 +434,7 @@ private fun AppPage(connected: Boolean, onOpenSettings: () -> Unit) {
         tr("Dodirni „Sačuvaj i poveži“. Aplikacija sama pronađe stranicu Trening i svih 6 tabela.", "Tap “Save & connect”. The app finds the Trening page and all 6 tables by itself."),
     )
     AppSettingsMock(connected)
-    if (connected) StatusOk(tr("Povezano! Sve što uneseš šalje se u Notion automatski.", "Connected! Everything you log is sent to Notion automatically."))
+    if (connected) StatusOk(tr("Povezano. Sve što uneseš šalje se u Notion automatski.", "Connected. Everything you log is sent to Notion automatically."))
     else HelpButton(tr("Otvori Podešavanja", "Open Settings"), onOpenSettings, primary = true)
     Tip(tr("Token se čuva šifrovan samo na ovom telefonu. Ako nešto ne radi: proveri korak 4 (Connections) i tačne nazive tabela.", "The token is stored encrypted on this phone only. If something fails: check step 4 (Connections) and the exact table names."))
 }
@@ -459,7 +458,7 @@ private fun AiPlanPage(connected: Boolean, onOpenNotionPlans: () -> Unit) {
 private fun TipsPage() {
     Benefit(Icons.Filled.TableChart, tr("Kalendar treninga", "Workout calendar"), tr("U tabeli Workouts otvori prikaz Calendar. Tu vidiš svaki trening po danima.", "Open the Calendar view in the Workouts table. It shows every workout by day."))
     Benefit(Icons.Filled.FitnessCenter, tr("Svi setovi na jednom mestu", "Every set in one place"), tr("Tabela Sets: filtriraj po vežbi i vidi svaki set ikad (kg, ponavljanja, tip).", "Sets table: filter by exercise and see every set ever (kg, reps, type)."))
-    Benefit(Icons.Filled.AutoAwesome, tr("Pitaj AI o napretku", "Ask AI about your progress"), tr("„Pogledaj moje Workouts i Sets za poslednji mesec i predloži izmene plana.“", "“Look at my Workouts and Sets for the last month and suggest plan changes.”"))
+    Benefit(Icons.Outlined.ChatBubbleOutline, tr("Pitaj AI o napretku", "Ask AI about your progress"), tr("„Pogledaj moje Workouts i Sets za poslednji mesec i predloži izmene plana.“", "“Look at my Workouts and Sets for the last month and suggest plan changes.”"))
     Benefit(Icons.Filled.CloudDone, tr("Novi telefon", "New phone"), tr("Podešavanja → „Vrati podatke iz Notiona“. Slike tela nisu u Notionu. Za njih koristi Rezervnu kopiju.", "Settings → “Restore from Notion”. Body photos are not in Notion. Use Backup for them."))
     Benefit(Icons.Filled.Lightbulb, tr("Suplementi i ishrana", "Supplements and food"), tr("U tabeli Food postavi filter Meal = Suplementi. Tu je sve što si uzimao.", "In the Food table set the filter Meal = Suplementi. It lists everything you have taken."))
     Warn(tr("Izmene koje napraviš direktno u Notionu se ne vraćaju u aplikaciju (osim uvoza planova). Aplikacija je „glavna“, Notion je kopija i pregled.", "Changes made directly in Notion do not flow back into the app (except plan imports). The app is the source of truth, Notion is a copy and a view."))
@@ -521,7 +520,7 @@ internal fun Benefit(icon: ImageVector, title: String, text: String) {
 
 /** Napomene u tonu aplikacije: neutralna kartica, samo ikona nosi boju. */
 @Composable
-internal fun Tip(text: String) = Callout(Icons.Outlined.Lightbulb, text, MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun Tip(text: String) = Callout(Icons.Outlined.Info, text, MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
 internal fun Warn(text: String) = Callout(Icons.Outlined.Info, text, MaterialTheme.colorScheme.primary)

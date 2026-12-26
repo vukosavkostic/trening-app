@@ -171,7 +171,7 @@ fun SupplementPicker(query: String, onQuery: (String) -> Unit, history: List<Foo
             itemsIndexed(results, key = { _, it -> "${it.category}-${it.name}" }) { i, d ->
                 Column {
                     if (query.isBlank() && (i == 0 || results[i - 1].category != d.category)) {
-                        Text(Supplements.categoryLabel(d.category).uppercase(), style = MaterialTheme.typography.labelSmall,
+                        Text(Supplements.categoryLabel(d.category), style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp, start = 8.dp))
                     }
                     Row(

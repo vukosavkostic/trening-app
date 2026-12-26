@@ -50,7 +50,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
@@ -576,7 +575,6 @@ private fun ExerciseHeader(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ds.aSoft).padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(Icons.Filled.AutoAwesome, null, Modifier.padding(top = 2.dp).size(16.dp), tint = Accent)
                 Text(note, fontSize = 14.sp, lineHeight = 19.sp, color = Ds.aOn)
             }
         }
@@ -649,11 +647,11 @@ private fun SetTable(
     Column {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp)) {
             listOfNotNull(
-                tr("SET", "SET") to Modifier.width(ColSet), tr("PRETHODNO", "PREVIOUS") to Modifier.weight(1f),
-                ("KG" to Modifier.width(ColKg)).takeIf { withKg },
-                (if (track == com.vukos.trening.data.TrackType.TIME) tr("SEK.", "SEC") else tr("PONAV.", "REPS")) to Modifier.width(ColReps),
+                tr("Set", "Set") to Modifier.width(ColSet), tr("Prethodno", "Previous") to Modifier.weight(1f),
+                ("kg" to Modifier.width(ColKg)).takeIf { withKg },
+                (if (track == com.vukos.trening.data.TrackType.TIME) tr("Sek.", "Sec") else tr("Ponav.", "Reps")) to Modifier.width(ColReps),
                 "" to Modifier.width(ColCheck),
-            ).forEach { (t, m) -> Text(t, m, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.24.sp, color = Ds.faint) }
+            ).forEach { (t, m) -> Text(t, m, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Ds.faint) }
         }
         shown.forEachIndexed { i, s ->
             androidx.compose.runtime.key(s.id) {
@@ -1128,8 +1126,7 @@ private fun SummaryContent(
         if (ai != null) run {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Ds.s1).padding(start = 18.dp, end = 6.dp, top = 14.dp, bottom = 10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Filled.AutoAwesome, null, Modifier.size(13.dp), tint = Ds.aText)
-                    Text(tr("Za sledeći put", "For next time"), fontSize = 13.sp, color = Ds.sub)
+                    Text(tr("Za sledeći put", "For next time"), fontSize = 13.sp, color = Ds.aText)
                 }
                 ai.forEach { t ->
                     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
