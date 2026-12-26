@@ -60,11 +60,18 @@ import java.time.LocalDate
 
 /** Nedeljni saveti iz baze (racunaju se na telefonu). */
 @Composable
-fun rememberWeeklyTips(): List<CoachTip> {
+fun rememberWeeklyTips(): List<CoachTip> = rememberWeeklyTipsOrNull().orEmpty()
+
+/** Saveti, ili null dok se podaci jos ucitavaju (da se ne pokaze lazno "nema saveta"). */
+@Composable
+fun rememberWeeklyTipsOrNull(): List<CoachTip>? {
     val db = TreningApp.instance.db
-    val workouts by remember { db.workouts().observeFinished() }.collectAsStateWithLifecycle(emptyList())
-    val sets by remember { db.workouts().observeAllDoneSets() }.collectAsStateWithLifecycle(emptyList())
-    val exercises by remember { db.exercises().observeAll() }.collectAsStateWithLifecycle(emptyList())
+    val workoutsOrNull by remember { db.workouts().observeFinished() }.collectAsStateWithLifecycle(null)
+    val setsOrNull by remember { db.workouts().observeAllDoneSets() }.collectAsStateWithLifecycle(null)
+    val exercisesOrNull by remember { db.exercises().observeAll() }.collectAsStateWithLifecycle(null)
+    val workouts = workoutsOrNull ?: return null
+    val sets = setsOrNull ?: return null
+    val exercises = exercisesOrNull ?: return null
     val body by remember { db.body().observeAll() }.collectAsStateWithLifecycle(emptyList())
     val food by remember { db.food().observeRecent() }.collectAsStateWithLifecycle(emptyList())
     val lang = com.vukos.trening.i18n.Lang.code
@@ -82,13 +89,20 @@ fun rememberWeeklyTips(): List<CoachTip> {
  * Sutra, ako nema novog predloga, ekran se vraca na Najvažnije i redove saveta.
  */
 @Composable
-fun rememberSpecialTip(tips: List<CoachTip>): CoachTip? {
+fun rememberSpecialTip(tips: List<CoachTip>): CoachTip? = rememberSpecialTipLoaded(tips).second
+
+/** (ucitano, poseban predlog): dok se podaci ucitavaju prvo je false. */
+@Composable
+fun rememberSpecialTipLoaded(tips: List<CoachTip>): Pair<Boolean, CoachTip?> {
     val db = TreningApp.instance.db
-    val workouts by remember { db.workouts().observeFinished() }.collectAsStateWithLifecycle(emptyList())
-    val sets by remember { db.workouts().observeAllDoneSets() }.collectAsStateWithLifecycle(emptyList())
-    val exercises by remember { db.exercises().observeAll() }.collectAsStateWithLifecycle(emptyList())
-    val routines by remember { db.routines().observeAll() }.collectAsStateWithLifecycle(emptyList())
-    val items by remember { db.routines().observeAllExercises() }.collectAsStateWithLifecycle(emptyList())
+    val workoutsOrNull by remember { db.workouts().observeFinished() }.collectAsStateWithLifecycle(null)
+    val setsOrNull by remember { db.workouts().observeAllDoneSets() }.collectAsStateWithLifecycle(null)
+    val exercisesOrNull by remember { db.exercises().observeAll() }.collectAsStateWithLifecycle(null)
+    val routinesOrNull by remember { db.routines().observeAll() }.collectAsStateWithLifecycle(null)
+    val itemsOrNull by remember { db.routines().observeAllExercises() }.collectAsStateWithLifecycle(null)
+    val workouts = workoutsOrNull.orEmpty(); val sets = setsOrNull.orEmpty(); val exercises = exercisesOrNull.orEmpty()
+    val routines = routinesOrNull.orEmpty(); val items = itemsOrNull.orEmpty()
+    val loaded = listOf(workoutsOrNull, setsOrNull, exercisesOrNull, routinesOrNull, itemsOrNull).all { it != null }
     val lang = com.vukos.trening.i18n.Lang.code
     val today = remember(workouts, sets, exercises, routines, items, lang) {
         Coach.today(LocalDate.now(), routines, items, workouts, sets, exercises.associateBy { it.id })
@@ -104,7 +118,7 @@ fun rememberSpecialTip(tips: List<CoachTip>): CoachTip? {
         com.vukos.trening.data.Progression.tip(routines, items, workouts, sets, exercises.associateBy { it.id },
             com.vukos.trening.data.ProgressStore::seen, com.vukos.trening.data.CoachStore.enabled)
     }
-    return note ?: tips.firstOrNull { it.id == "deload" } ?: progress ?: today
+    return loaded to (note ?: tips.firstOrNull { it.id == "deload" } ?: progress ?: today)
 }
 
 /** Red na dnu plocice "Ova nedelja": koliko saveta ima, dodir otvara Coach ekran. */
@@ -145,7 +159,8 @@ private fun tipIcon(id: String): androidx.compose.ui.graphics.vector.ImageVector
 /** Coach ekran: nedeljni saveti, razlog i izvor na ikonicu. */
 @Composable
 fun CoachScreen(onBack: () -> Unit) {
-    val tips = rememberWeeklyTips()
+    val tipsOrNull = rememberWeeklyTipsOrNull()
+    val tips = tipsOrNull.orEmpty()
     var info by remember { mutableStateOf<CoachTip?>(null) }
     var ask by remember { mutableStateOf(false) }
     var askText by remember { mutableStateOf("") }
@@ -166,11 +181,12 @@ fun CoachScreen(onBack: () -> Unit) {
         }
         Text("Coach", Modifier.padding(top = 8.dp, bottom = 4.dp), fontSize = 34.sp, fontWeight = FontWeight.Bold,
             letterSpacing = (-0.68).sp, color = Ds.ink)
-        val special = rememberSpecialTip(tips)
-        if (special != null) {
-            SpecialTip(special, onInfo = { info = it }, onAsk = { askText = it; ask = true })
-            if (com.vukos.trening.data.CoachStore.enabled) Box(Modifier.padding(top = 12.dp)) { AskCoachRow { ask = true } }
-        }
+        // "Pitaj Coach" uvek na istom mestu, ispod naslova, da ne skace kad saveti stignu.
+        if (com.vukos.trening.data.CoachStore.enabled) AskCoachRow { ask = true }
+        val (loaded, special) = rememberSpecialTipLoaded(tips)
+        // Jedan kostur dok se podaci ucitavaju, pa sadrzaj.
+        if (!loaded || tipsOrNull == null) Box(Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(26.dp)).background(Ds.s1))
+        else if (special != null) SpecialTip(special, onInfo = { info = it }, onAsk = { askText = it; ask = true })
         else {
             // Online saveti (kad su ukljuceni i stigli) zamenjuju lokalne, da isti savet ne bude dva puta.
             val aiShown = OnlineCoachSection(tips.size, refresh, onInfo = { info = it }, onAsk = { ask = true })

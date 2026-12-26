@@ -555,8 +555,9 @@ private fun ImprovedPlanCard(plan: com.vukos.trening.data.NewPlan, modifier: Mod
                             textDecoration = TextDecoration.LineThrough, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(now, fontSize = 13.sp, color = Ds.sub, maxLines = 1)
                     }
-                    Text(label, Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Accent.copy(alpha = 0.15f) else Ds.s3)
-                        .padding(horizontal = 8.dp, vertical = 3.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (on) Ds.aText else Ds.sub)
+                    // Oznaka samo uz vezbe koje se menjaju.
+                    if (on) Text(label, Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).background(Accent.copy(alpha = 0.15f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
                 }
             }
         }
@@ -840,8 +841,13 @@ fun AskCoachSheet(prefill: String = "", autoSend: Boolean = false, onDismiss: ()
                     }) }
                     if (a.schedule.isNotEmpty()) ScheduleCard(a.schedule, Modifier.padding(top = 10.dp))
                     a.reorder?.let { ReorderCard(it, Modifier.padding(top = 10.dp)) }
-                    if (a.sources.isNotEmpty()) Text(tr("Izvori: ", "Sources: ") + a.sources.joinToString("; "),
-                        Modifier.padding(top = 10.dp), fontSize = 12.sp, lineHeight = 17.sp, color = Ds.sub)
+                    // Izvori se otvaraju dodirom, da ne zauzimaju svaki odgovor.
+                    if (a.sources.isNotEmpty()) {
+                        var showSources by remember(a) { mutableStateOf(false) }
+                        Text(if (showSources) tr("Izvori: ", "Sources: ") + a.sources.joinToString("; ") else tr("Izvori", "Sources"),
+                            Modifier.padding(top = 10.dp).clip(RoundedCornerShape(6.dp)).clickable { showSources = !showSources }.padding(vertical = 4.dp),
+                            fontSize = 12.sp, lineHeight = 17.sp, color = Ds.sub)
+                    }
                 }
             }
             // Predlozi blede dok se prevlace raniji razgovori i nestaju kad je prozor do vrha.
@@ -940,7 +946,6 @@ fun OnlineCoachSection(localCount: Int, refresh: Int, onInfo: (CoachTip) -> Unit
         if (!loading && cached != null && !cached.review.enoughData && cached.review.missing.isNotBlank())
             Text(cached.review.missing, fontSize = 15.sp, lineHeight = 21.sp, color = Ds.sub)
         if (!loading) tips.forEachIndexed { i, t -> AiTipCard(t, i == 0, onInfo) }
-        AskCoachRow(onAsk)
         Spacer(Modifier.height(0.dp))
     }
     return !loading && cached != null && cached.review.tips.isNotEmpty()

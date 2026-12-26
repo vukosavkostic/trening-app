@@ -123,6 +123,7 @@ fun RoutinesScreen(
     val thisWeek = dates.count { TrainingStats.weekStart(it) == TrainingStats.weekStart(today) }
     val streak = remember(dates, goal) { TrainingStats.streak(dates, goal, today) }
     val coachTips = com.vukos.trening.ui.coach.rememberWeeklyTips()
+    var reorderHintSeen by remember { mutableStateOf(TreningApp.instance.getSharedPreferences("ui_hints", android.content.Context.MODE_PRIVATE).getBoolean("reorder", false)) }
 
     fun saveOrder(ordered: List<Routine>) {
         val now = System.currentTimeMillis()
@@ -199,7 +200,8 @@ fun RoutinesScreen(
                         Text(tr("Novi plan", "New plan"), Modifier.clip(RoundedCornerShape(8.dp)).clickable { newPlanSheet = true }.padding(4.dp),
                             fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
                     }
-                    if (routines.size > 1) Text(
+                    // Uputstvo samo dok korisnik prvi put ne promeni redosled.
+                    if (routines.size > 1 && !reorderHintSeen) Text(
                         tr("Drži i prevuci za novi redosled. Redosled je tvoja rotacija.", "Hold and drag to reorder. The order sets your rotation."),
                         Modifier.padding(top = 8.dp), fontSize = 12.sp, color = Ds.sub, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false,
                     )
@@ -219,7 +221,10 @@ fun RoutinesScreen(
                 PlanList(
                     routines, byRoutine, lastDone,
                     onStart = { r -> if (byRoutine[r.id].isNullOrEmpty()) onOpen(r.id) else onStart(r.id) },
-                    onEdit = { onOpen(it.id) }, onReorder = ::saveOrder,
+                    onEdit = { onOpen(it.id) }, onReorder = {
+                        saveOrder(it); reorderHintSeen = true
+                        TreningApp.instance.getSharedPreferences("ui_hints", android.content.Context.MODE_PRIVATE).edit().putBoolean("reorder", true).apply()
+                    },
                 )
             }
         }
@@ -377,10 +382,6 @@ private fun PlanList(
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(r.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (r.notionPageId != null) Text(
-                                "Notion", Modifier.clip(RoundedCornerShape(5.dp)).background(Ds.s3).padding(horizontal = 6.dp),
-                                fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp, color = Ds.sub,
-                            )
                             Text(exText, fontSize = 13.sp, color = Ds.sub, maxLines = 1)
                             com.vukos.trening.ui.common.IconText(Icons.Filled.History, lastText, Ds.sub, Modifier.weight(1f, fill = false), 13.sp, 12.dp)
                         }
