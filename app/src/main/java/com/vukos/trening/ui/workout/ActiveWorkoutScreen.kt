@@ -1312,7 +1312,6 @@ fun SwapSheet(
                         Text(ex.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
                         if (sub.isNotEmpty()) Text(sub, Modifier.padding(top = 2.dp), fontSize = 13.sp, lineHeight = 18.sp, color = Ds.sub)
                     }
-                    Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
                 }
                 HorizontalDivider(thickness = 1.dp, color = Ds.line)
             }
@@ -1321,7 +1320,6 @@ fun SwapSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(tr("Nađi vežbu sam", "Find an exercise yourself"), Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
-                Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
             }
             planName?.let { plan ->
                 Row(

@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Repeat
@@ -139,7 +138,6 @@ fun CoachLine(count: Int, onClick: () -> Unit, special: CoachTip? = null) {
             },
             Modifier.weight(1f), fontSize = 14.sp, color = Ds.aText,
         )
-        Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
     }
 }
 

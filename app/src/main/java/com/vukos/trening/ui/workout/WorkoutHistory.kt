@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material3.AlertDialog
@@ -86,7 +85,6 @@ fun ActiveWorkoutBanner(workout: Workout?, sets: List<WorkoutSet>, onClick: () -
                 color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.bodySmall,
             )
         }
-        Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onPrimary)
     }
 }
 
@@ -101,7 +99,6 @@ fun WorkoutCard(w: Workout, sets: List<WorkoutSet>, exerciseNames: Map<String, S
                 Text(w.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(w.date().srLong(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -190,7 +187,6 @@ fun WorkoutDetailScreen(workoutId: String, onBack: () -> Unit, onOpenExercise: (
                         ex?.let { ExerciseThumb(it, 44.dp) }
                         Spacer(Modifier.width(12.dp))
                         Text(ex?.name ?: "?", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        Icon(Icons.Filled.ChevronRight, tr("Statistika vežbe", "Exercise stats"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(Modifier.height(8.dp))
                     g.forEach { s ->
