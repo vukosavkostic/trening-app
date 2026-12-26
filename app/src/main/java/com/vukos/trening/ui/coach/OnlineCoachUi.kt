@@ -39,7 +39,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -921,7 +920,6 @@ fun OnlineCoachSection(localCount: Int, refresh: Int, onInfo: (CoachTip) -> Unit
         when {
             summary != null && days < CoachAi.MIN_DAYS -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ds.s1).padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(Icons.Outlined.Lightbulb, null, Modifier.size(16.dp), tint = Ds.aText)
                     Text(tr("Još nema dovoljno podataka", "Not enough data yet"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
                 }
                 Text(tr("Online coach-u trebaju 4 nedelje treninga da vidi obrasce. Do tada rade saveti sa telefona.",
@@ -934,7 +932,6 @@ fun OnlineCoachSection(localCount: Int, refresh: Int, onInfo: (CoachTip) -> Unit
             }
             loading -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ds.s1).padding(20.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Outlined.Lightbulb, null, Modifier.size(16.dp), tint = Ds.aText)
                 Text(tr("Coach čita ${CoachAi.WEEKS} nedelja", "Coach is reading ${CoachAi.WEEKS} weeks"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
             }
             !online && (cached == null || refresh > 0) -> OfflineLine(tr("Bez interneta, saveti sa ovog telefona", "Offline, showing tips from this phone"))
@@ -958,8 +955,7 @@ fun AskCoachRow(onAsk: () -> Unit) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Ds.s1).clickable(onClick = onAsk).padding(horizontal = 18.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(Icons.Outlined.Lightbulb, null, Modifier.size(16.dp), tint = Ds.aText)
-        Text(tr("Pitaj Coach", "Ask Coach"), Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
+        Text(tr("Pitaj Coach", "Ask Coach"), Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
         Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
     }
 }

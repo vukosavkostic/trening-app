@@ -32,7 +32,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -119,7 +118,6 @@ fun NoteSection(day: LocalDate) {
             if (note.coachRead) {
                 HorizontalDivider(Modifier.padding(top = 2.dp), thickness = 1.dp, color = Ds.line)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Outlined.Lightbulb, null, Modifier.size(16.dp), tint = Ds.aText)
                     Text(tr("Claude je pročitao.", "Claude has read it."), fontSize = 13.sp, color = Ds.sub)
                 }
             }
