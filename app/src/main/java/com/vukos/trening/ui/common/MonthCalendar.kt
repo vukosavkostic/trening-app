@@ -111,7 +111,7 @@ fun MonthCalendar(
                                 Text(
                                     "$dayNum",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (filled || date == today) FontWeight.ExtraBold else FontWeight.Medium,
+                                    fontWeight = if (filled || date == today) FontWeight.Bold else FontWeight.Medium,
                                     color = when {
                                         filled -> Color.White
                                         date == today -> accent

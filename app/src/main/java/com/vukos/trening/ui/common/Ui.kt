@@ -125,7 +125,7 @@ fun IconText(icon: ImageVector, text: String, color: Color, modifier: Modifier =
 /** Mali naslov kartice velikim slovima (11 / 600 / +0.1em). */
 @Composable
 fun Kicker(text: String, color: Color, modifier: Modifier = Modifier) {
-    Text(text.uppercase(), modifier, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, letterSpacing = 1.1.sp, color = color, maxLines = 1,
+    Text(text, modifier, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = color, maxLines = 1,
         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 }
 

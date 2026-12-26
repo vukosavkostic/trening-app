@@ -24,7 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreditCard
@@ -70,7 +70,7 @@ private const val URL_KEYS = "https://platform.claude.com/settings/keys"
 private data class ClaudeStep(val title: String, val icon: ImageVector, val minutes: String)
 
 private val CLAUDE_STEPS get() = listOf(
-    ClaudeStep(tr("Zašto Claude?", "Why Claude?"), Icons.Filled.AutoAwesome, ""),
+    ClaudeStep(tr("Zašto Claude?", "Why Claude?"), Icons.Outlined.Lightbulb, ""),
     ClaudeStep(tr("Napravi Claude Console nalog", "Create a Claude Console account"), Icons.Filled.PersonAdd, "1 min"),
     ClaudeStep(tr("Dopuni kredit", "Add credit"), Icons.Filled.CreditCard, "2 min"),
     ClaudeStep(tr("Napravi ključ", "Create a key"), Icons.Filled.Key, "1 min"),
@@ -182,7 +182,7 @@ private fun Header(steps: List<ClaudeStep>, page: Int, done: Boolean) {
 private fun Overview(steps: List<ClaudeStep>, done: Map<Int, Boolean>, onJump: (Int) -> Unit) {
     Body(tr("Claude je AI kompanije Anthropic. Sa tvojim ključem aplikacija dobija Online coacha:", "Claude is Anthropic's AI. With your own key the app gets Online coach:"))
     Benefit(Icons.AutoMirrored.Filled.TrendingUp, tr("Saveti iz više nedelja", "Tips from several weeks"), tr("Coach povezuje treninge, kilažu, ishranu i korake.", "Coach connects workouts, body weight, food and steps."))
-    Benefit(Icons.Filled.AutoAwesome, tr("Pitaj Coach", "Ask Coach"), tr("Pitaš o svom treningu i dobiješ odgovor i nov plan iz svojih podataka.", "Ask about your training and get an answer and a new plan from your data."))
+    Benefit(Icons.Outlined.Lightbulb, tr("Pitaj Coach", "Ask Coach"), tr("Pitaš o svom treningu i dobiješ odgovor i nov plan iz svojih podataka.", "Ask about your training and get an answer and a new plan from your data."))
     Benefit(Icons.Filled.Healing, tr("Bezbedne vežbe", "Safe exercises"), tr("Upišeš povredu, a coach bira vežbe koje je ne opterećuju.", "Write down an injury and Coach picks exercises that do not load it."))
     Divider()
     Text(tr("Koraci", "Steps"), style = HelpH2)

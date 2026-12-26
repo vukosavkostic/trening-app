@@ -169,7 +169,7 @@ fun WorkoutDetailScreen(workoutId: String, onBack: () -> Unit, onOpenExercise: (
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.EmojiEvents, null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(10.dp))
-                        Text(if (records.size == 1) tr("Novi lični rekord!", "New personal record!") else tr("${records.size} nova lična rekorda!", "${records.size} new personal records!"),
+                        Text(if (records.size == 1) tr("Novi lični rekord", "New personal record") else tr("${records.size} nova lična rekorda", "${records.size} new personal records"),
                             style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                     records.forEach { r ->
