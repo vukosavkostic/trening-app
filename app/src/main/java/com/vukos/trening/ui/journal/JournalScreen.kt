@@ -31,7 +31,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Restaurant
@@ -329,7 +328,6 @@ private fun InfoRow(label: String, value: String, onClick: (() -> Unit)?) {
         Text(label, Modifier.weight(1f), fontSize = 16.sp, color = Ds.ink)
         Text(value, fontSize = 16.sp, fontWeight = if (onClick != null) FontWeight.SemiBold else FontWeight.Normal,
             color = if (onClick != null) Ds.ink else Ds.sub)
-        if (onClick != null) Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
     }
 }
 
@@ -352,7 +350,6 @@ private fun JournalWorkoutCard(w: Workout, sets: List<WorkoutSet>, names: Map<St
                     com.vukos.trening.ui.common.IconText(Icons.Filled.FitnessCenter, "${WorkoutMath.fmtKg(Math.round(WorkoutMath.volume(sets) / 100.0) / 10.0)} t", Ds.sub)
                 }
             }
-            Icon(Icons.Filled.ChevronRight, null, Modifier.padding(top = 4.dp).size(18.dp), tint = Ds.faint)
         }
     }
 }

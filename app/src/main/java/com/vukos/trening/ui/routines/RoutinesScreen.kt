@@ -30,7 +30,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.PlayArrow
@@ -189,7 +188,6 @@ fun RoutinesScreen(
                         Text(tr("Slobodan trening", "Free workout"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
                         Text(tr("Bez plana, vežbe dodaješ usput", "No plan, add exercises as you go"), fontSize = 13.sp, color = Ds.sub)
                     }
-                    Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
                 }
             }
             item {
@@ -262,7 +260,6 @@ private fun NewPlanOption(icon: androidx.compose.ui.graphics.vector.ImageVector,
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
             Text(sub, Modifier.padding(top = 1.dp), fontSize = 13.sp, color = Ds.sub)
         }
-        Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
     }
 }
 

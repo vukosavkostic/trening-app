@@ -2,7 +2,6 @@ package com.vukos.trening.ui.body
 
 import androidx.compose.foundation.layout.offset
 
-import androidx.compose.material.icons.outlined.Timer
 
 import androidx.compose.runtime.setValue
 
@@ -42,7 +41,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.PhotoCamera
@@ -130,7 +128,6 @@ fun BodyScreen(onOpenDay: (LocalDate) -> Unit, onNew: () -> Unit, onOpenChart: (
                         Text(tr("Uporedi slike", "Compare photos"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = D.ink)
                         Text(tr("Pre i posle, jedna preko druge", "Before and after, one over the other"), fontSize = 13.sp, color = D.sub)
                     }
-                    Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = D.faint)
                 }
             }
         }
@@ -158,7 +155,6 @@ private fun CurrentWeightCard(s: BodyStats, entries: List<com.vukos.trening.data
             Text(tr("Trenutna kilaža", "Current weight"), Modifier.weight(1f), fontSize = 14.sp, lineHeight = 20.sp, color = D.sub)
             Row(Modifier.offset(x = 3.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpenChart), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Sva merenja", "All check-ins"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = D.aText)
-                Icon(Icons.Filled.ChevronRight, null, Modifier.size(15.dp), tint = D.aText)
             }
         }
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -201,13 +197,6 @@ private fun NextCheckInCard(due: CheckInSchedule.Due?, onNew: () -> Unit) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 com.vukos.trening.ui.common.Kicker(label, if (pending?.overdue == true) D.danger else D.aText, Modifier.weight(1f))
-                if (pending == null) Row(
-                    Modifier.height(26.dp).clip(RoundedCornerShape(13.dp)).background(D.aSoft).padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Icon(Icons.Outlined.Timer, null, Modifier.size(13.dp), tint = D.aText)
-                    Text(day.srRelative(today), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = D.aText, maxLines = 1)
-                }
             }
             Text(day.srLong().replaceFirstChar { it.uppercase() }, Modifier.padding(top = 10.dp), fontSize = 26.sp, fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.52).sp, color = D.ink)

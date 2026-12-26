@@ -8,7 +8,6 @@ import com.vukos.trening.ui.body.srRelative
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.widthIn
@@ -465,7 +464,6 @@ private fun DsRow(label: String, value: String, divider: Boolean = true, onClick
         Text(label, Modifier.weight(1f), fontSize = 16.sp, color = D.ink, maxLines = 1)
         if (value.isNotEmpty()) Text(value, fontSize = 15.sp, color = D.sub, maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp))
-        Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = D.faint)
     }
     if (divider) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 1.dp, color = D.line)
 }

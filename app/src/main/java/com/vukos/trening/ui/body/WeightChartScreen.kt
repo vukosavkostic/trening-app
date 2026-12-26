@@ -21,10 +21,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -130,7 +128,6 @@ fun WeightChartScreen(onBack: () -> Unit, onOpenDay: (LocalDate) -> Unit, onComp
                         Text(LocalDate.ofEpochDay(e.epochDay).srLong().replaceFirstChar { it.uppercase() }, Modifier.weight(1f), fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold, color = Ds.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(prev?.let { "${sgn(e.weightKg!! - it.weightKg!!)} kg" } ?: tr("prvo merenje", "first check-in"), fontSize = 14.sp, color = Ds.sub)
-                        Icon(Icons.Filled.ChevronRight, tr("Otvori merenje", "Open check-in"), Modifier.size(16.dp), tint = Ds.faint)
                     }
                     val dayPhotos = byEntry[e.id].orEmpty()
                     if (dayPhotos.isNotEmpty()) Row(
@@ -141,14 +138,6 @@ fun WeightChartScreen(onBack: () -> Unit, onOpenDay: (LocalDate) -> Unit, onComp
                         Icon(Icons.Filled.PhotoCamera, null, Modifier.size(16.dp), tint = Ds.aText)
                         Text(tr("Slike: ${dayPhotos.size}", "${dayPhotos.size} photos"), Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
                         Text(Pose.entries.filter { p -> dayPhotos.any { it.pose == p.key } }.joinToString(", ") { it.label }, fontSize = 14.sp, color = Ds.sub, maxLines = 1)
-                        Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
-                    }
-                    if (shown.size < 3) Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Outlined.Info, null, Modifier.padding(top = 2.dp).size(14.dp), tint = Ds.sub)
-                        Text(
-                            tr("Merenja do sada: ${shown.size}. Trend postaje jasniji posle nekoliko nedelja.", "${shown.size} check-in${if (shown.size == 1) "" else "s"} so far. The trend gets clearer after a few Sundays."),
-                            fontSize = 13.sp, lineHeight = 19.sp, color = Ds.sub,
-                        )
                     }
                 }
                 Row(Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Ds.bg).padding(3.dp)) {
