@@ -373,10 +373,8 @@ private fun PlanList(
                     Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // Broj je mesto u rotaciji (1 je prvi trening). Redosled se menja dugim pritiskom na red i prevlacenjem.
-                    Box(Modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Ds.s3),
-                        contentAlignment = Alignment.Center) { Text("${i + 1}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ds.ink) }
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    // Redosled je rotacija; menja se dugim pritiskom na red i prevlacenjem.
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(r.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (r.notionPageId != null) Text(

@@ -167,7 +167,10 @@ fun CoachScreen(onBack: () -> Unit) {
         Text("Coach", Modifier.padding(top = 8.dp, bottom = 4.dp), fontSize = 34.sp, fontWeight = FontWeight.Bold,
             letterSpacing = (-0.68).sp, color = Ds.ink)
         val special = rememberSpecialTip(tips)
-        if (special != null) SpecialTip(special, onInfo = { info = it }, onAsk = { askText = it; ask = true })
+        if (special != null) {
+            SpecialTip(special, onInfo = { info = it }, onAsk = { askText = it; ask = true })
+            if (com.vukos.trening.data.CoachStore.enabled) Box(Modifier.padding(top = 12.dp)) { AskCoachRow { ask = true } }
+        }
         else {
             // Online saveti (kad su ukljuceni i stigli) zamenjuju lokalne, da isti savet ne bude dva puta.
             val aiShown = OnlineCoachSection(tips.size, refresh, onInfo = { info = it }, onAsk = { ask = true })

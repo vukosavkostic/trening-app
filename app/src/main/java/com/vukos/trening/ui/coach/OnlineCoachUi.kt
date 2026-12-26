@@ -940,17 +940,23 @@ fun OnlineCoachSection(localCount: Int, refresh: Int, onInfo: (CoachTip) -> Unit
         if (!loading && cached != null && !cached.review.enoughData && cached.review.missing.isNotBlank())
             Text(cached.review.missing, fontSize = 15.sp, lineHeight = 21.sp, color = Ds.sub)
         if (!loading) tips.forEachIndexed { i, t -> AiTipCard(t, i == 0, onInfo) }
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Ds.s1).clickable(onClick = onAsk).padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp), tint = Ds.aText)
-            Text(tr("Pitaj Coach", "Ask Coach"), Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
-            Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
-        }
+        AskCoachRow(onAsk)
         Spacer(Modifier.height(0.dp))
     }
     return !loading && cached != null && cached.review.tips.isNotEmpty()
+}
+
+/** Red "Pitaj Coach" na Coach ekranu (i ispod posebnog predloga). */
+@Composable
+fun AskCoachRow(onAsk: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Ds.s1).clickable(onClick = onAsk).padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp), tint = Ds.aText)
+        Text(tr("Pitaj Coach", "Ask Coach"), Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
+        Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
+    }
 }
 
 @Composable
