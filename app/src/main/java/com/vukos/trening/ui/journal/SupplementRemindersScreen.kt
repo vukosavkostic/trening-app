@@ -14,7 +14,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -248,7 +247,6 @@ fun SupplementRemindersScreen(onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(tr("Pošalji probnu notifikaciju", "Send a test notification"), Modifier.weight(1f), fontSize = 16.sp, color = D.ink)
-                    Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = D.faint)
                 }
             }
         }

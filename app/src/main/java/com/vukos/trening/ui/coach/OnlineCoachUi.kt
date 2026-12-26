@@ -41,7 +41,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.LocalFireDepartment
@@ -220,7 +219,6 @@ fun ClaudeSettingsScreen(onBack: () -> Unit, onHelp: () -> Unit) {
         }
         Group {
             Row2(tr("Uputstvo korak po korak", "Step-by-step guide"), divider = false, onClick = onHelp) {
-                Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
             }
         }
         if (hasKey) Text(tr("Ukloni ključ", "Remove key"),
@@ -259,7 +257,6 @@ fun OnlineCoachSettingsScreen(onBack: () -> Unit, onGoal: () -> Unit) {
             ) { com.vukos.trening.ui.workout.IosSwitch(on) }
             Row2(tr("Cilj treninga", "Training goal"), divider = false, onClick = onGoal) {
                 Text(CoachAi.goalLabel(settings.trainingGoal), fontSize = 15.sp, color = Ds.sub)
-                Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
             }
         }
         CoachMemory()
@@ -589,7 +586,6 @@ private fun AskUserCard(why: String, ask: AskUser, active: Boolean, replying: Bo
                     .border(1.dp, Ds.line, RoundedCornerShape(14.dp)).clickable { onPick(opt) }.padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(opt, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.ink)
-                    Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.sub)
                 }
             }
             Text(tr("Nešto drugo", "Something else"), Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(8.dp)).clickable(onClick = onOther)
@@ -956,7 +952,6 @@ fun AskCoachRow(onAsk: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(tr("Pitaj Coach", "Ask Coach"), Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ds.aText)
-        Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
     }
 }
 

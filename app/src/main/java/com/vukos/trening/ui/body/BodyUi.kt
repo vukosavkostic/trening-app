@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
@@ -125,7 +124,6 @@ fun CheckInBanner(due: CheckInSchedule.Due?, topInset: Boolean = true, onClick: 
                     color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall,
                 )
             }
-            Icon(Icons.Filled.ChevronRight, null, tint = Color.White)
         }
     }
 }
@@ -157,7 +155,6 @@ fun WeightChart(
                 (if (diff >= 0) "+" else "−") + kotlin.math.abs(diff).kg() + tr(" od ${LocalDate.ofEpochDay(pts.first().epochDay).srShort()}", " since ${LocalDate.ofEpochDay(pts.first().epochDay).srShort()}"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
             )
-            if (onClick != null) Icon(Icons.Filled.ChevronRight, tr("Otvori grafikon", "Open chart"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(12.dp))
         Row {

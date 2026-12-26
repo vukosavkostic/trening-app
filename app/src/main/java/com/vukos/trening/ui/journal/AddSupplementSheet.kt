@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
@@ -259,7 +258,6 @@ fun AddSupplementSheet(
                 Icon(Icons.Filled.Alarm, null, Modifier.size(18.dp), tint = Ds.aText)
                 Text(tr("Podsetnici", "Reminders"), Modifier.weight(1f), fontSize = 16.sp, color = Ds.ink)
                 if (reminders > 0) Text(tr("aktivno: $reminders", "$reminders active"), fontSize = 14.sp, color = Ds.sub)
-                Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
             }
         }
     }
@@ -276,7 +274,6 @@ private fun CatalogRow(name: String, sub: String, dose: String, ink: Color, weig
             if (sub.isNotEmpty()) Text(sub, fontSize = 13.sp, color = Ds.sub, maxLines = 1)
         }
         if (dose.isNotEmpty()) Text(dose, fontSize = 14.sp, color = Ds.sub, maxLines = 1)
-        Icon(Icons.Filled.ChevronRight, null, Modifier.size(16.dp), tint = Ds.faint)
     }
 }
 
